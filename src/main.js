@@ -137,7 +137,7 @@ function setFloor(f, side) {
   S.floor = f; S.side = side; place(); S.hop = Math.sign(up); ui.home(f, side); hash();
 }
 function setHover(f, side) { const k = f ? `${f}${side}` : null; if (k === S.hover) return; S.hover = k; tower?.hover(f, side); ui.hover(f, side); }
-function hash() { if (params.has('shot')) return; const h = S.mode === 'tower' ? '' : `#floor-${S.floor}-${S.side.toLowerCase()}${S.mode === 'room' ? '/' + S.room : ''}`; history.replaceState(null, '', location.pathname + location.search + h); }
+function hash() { if (params.has('shot')) return; const h = S.mode === 'tower' ? '' : `#floor-${S.floor}-${S.side.toLowerCase()}${S.mode === 'room' ? '/' + S.room : ''}`; try { history.replaceState(null, '', location.pathname + location.search + h); } catch {} }
 
 // ---------------------------------------------------------------- input
 const ray = new THREE.Raycaster(), ptr = new Map(); let moved = 0, pinch = 0, last = 0;
