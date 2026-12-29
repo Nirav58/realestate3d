@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NC Skyline, riverfront homes</title>
+<meta name="description" content="Turn the tower, pick a floor and walk through a furnished two-bedroom riverfront home in your browser.">
+<meta name="theme-color" content="#0a1440">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1a52'/%3E%3Cpath d='M10 26V7h5v19zM17 26V11h5v15z' fill='%23f3b75c'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/marcellus.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="3D view of the tower and home. Drag to look around."></canvas>
+<div class="shade" aria-hidden="true"></div>
+
+<header>
+  <a id="logo" href="./"><strong data-brand>NC Skyline</strong><span data-tagline>Riverfront homes</span></a>
+  <button type="button" class="cta" data-book>Book a site visit</button>
+</header>
+
+<section class="intro">
+  <h1>Pick a floor and walk in</h1>
+  <p>Drag to turn the tower. Every home faces the river.</p>
+</section>
+<nav id="ruler" aria-label="Floors"></nav>
+<button type="button" id="top" class="ghost">Top view</button>
+<div id="tip" role="status" hidden></div>
+
+<div id="pins"></div>
+<aside id="panel" aria-label="Home details">
+  <div class="head">
+    <h2 id="floor">Floor 22</h2>
+    <div class="step"><button type="button" id="up" aria-label="One floor up"><svg viewBox="0 0 16 16"><path d="M3 10l5-5 5 5"/></svg></button><button type="button" id="down" aria-label="One floor down"><svg viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg></button></div>
+  </div>
+  <div class="sides" role="group" aria-label="Home"><button type="button" data-side="A">Home A</button><button type="button" data-side="B">Home B</button></div>
+  <p id="facts"></p>
+  <p id="price"></p>
+  <button type="button" class="cta wide" data-book>Book a site visit</button>
+  <h3>Step into a room</h3>
+  <ul id="rooms"></ul>
+  <button type="button" id="toTower" class="ghost">Back to the tower</button>
+  <p id="disclaimer"></p>
+</aside>
+
+<section class="roomui">
+  <p id="where"></p>
+  <h2 id="roomName"></h2>
+  <div class="acts"><button type="button" id="auto" class="light" aria-pressed="false">Look around in 360°</button><button type="button" id="toMap" class="ghost">Back to the plan</button></div>
+</section>
+<nav id="rail" aria-label="Rooms"></nav>
+
+<dialog id="book" aria-labelledby="bookTitle">
+  <button type="button" class="x" data-close aria-label="Close"><svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+  <h2 id="bookTitle">Book a site visit</h2>
+  <form>
+    <label>Your name<input name="name" autofocus autocomplete="name" required></label>
+    <label>Phone number<input name="phone" type="tel" autocomplete="tel" inputmode="tel" pattern="[0-9+ \-]{8,16}" title="8 to 16 digits" required></label>
+    <label>Home<input name="home" readonly></label>
+    <div class="two"><label>Day<input name="day" type="date" required></label><label>Time<select name="slot"><option>morning</option><option>afternoon</option><option>evening</option></select></label></div>
+    <button class="cta wide">Send request</button>
+  </form>
+  <div id="sent" hidden><p></p><button type="button" class="ghost" data-close>Close</button></div>
+</dialog>
+
+<div id="load"><strong data-brand>NC Skyline</strong><div class="track"><i id="bar"></i></div><p class="err">The 3D view could not load. Check the connection and reload the page.</p><p class="gl">This browser has 3D graphics turned off. Turn on hardware acceleration or open the page in another browser.</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

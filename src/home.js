@@ -1,0 +1,65 @@
+import * as THREE from 'three';
+import { plain } from './load.js';
+import { bake, vertexBaked, colourMap, tex } from './baked.js';
+
+// Boxes used for reflections, [min, max, probe] in home metres (x across, y up, z = -depth).
+const PROBES = {
+  living: [[9.4, 0, -10], [17, 2.95, 0], [13.2, 1.5, -3.6]], kitchen: [[9.4, 0, -10], [17, 2.95, 0], [13.0, 1.5, -6.6]],
+  primary: [[0, 0, -6.5], [4.8, 2.95, 0], [3.0, 1.5, -4.6]], bath: [[0, 0, -10], [4.8, 2.6, -6.65], [2.6, 1.5, -8.2]],
+  bed2: [[4.95, 0, -5.2], [9.25, 2.95, 0], [7.6, 1.5, -2.4]], balcony: [[-.2, 0, 0], [17.2, 2.7, 60], [10.6, 1.5, 1.3]],
+};
+
+export async function makeHome(gltf, small) {
+  const g = new THREE.Group();
+  const s = small ? '_s' : '';
+  const lm = Object.fromEntries(await Promise.all(['shell', 'furn', 'soft'].map(async (n) => [n, await tex(`assets/lm_${n}${s}.webp`, { srgb: false, repeat: false, aniso: 4, channel: 1 })])));
+  const origin = { value: new THREE.Vector3() }, mirror = { value: new THREE.Vector3(1, 1, 1) };
+  const byRoom = {};
+  const meshes = plain(gltf);
+  for (const o of meshes) {
+    const src = o.material, [base, room] = src.name.split('@');
+    const atlas = o.userData.atlas;
+    const map = await colourMap(base);
+    let m;
+    if (atlas === 'glow') m = new THREE.MeshBasicMaterial({ color: src.emissive.clone().multiplyScalar({ globe: 1.9, cove: 1.9, bulb: 5, shade: 1.25, flame: 6 }[base] || 3) });
+    else if (atlas === 'flat') m = new THREE.MeshBasicMaterial({ color: '#22315f' });
+    else if (atlas === 'glass') m = new THREE.MeshStandardMaterial({ color: '#000000', roughness: .04, metalness: 0, transparent: true, opacity: .07, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false });
+    else if (atlas === 'veg' && base === 'brass') m = new THREE.MeshBasicMaterial({ color: '#8a6636' });
+    else if (atlas === 'veg') m = vertexBaked(new THREE.MeshBasicMaterial({ color: src.color, side: base === 'leaf' ? THREE.DoubleSide : THREE.FrontSide }), base === 'leaf' ? 1.0 : .7);
+    else {
+      m = new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : src.color, map, roughness: src.roughness, metalness: src.metalness, lightMap: lm[atlas], side: atlas === 'shell' ? THREE.FrontSide : THREE.DoubleSide });
+    }
+    if (m.isMeshStandardMaterial) {
+      const [a, b, p] = PROBES[room] || PROBES.living;
+      (byRoom[room] ||= []).push(m);
+      bake(m, { gain: .92, tint: [.90, .985, 1.13], probe: { uOrigin: origin, uMirror: mirror, uBoxMin: { value: new THREE.Vector3(...a) }, uBoxMax: { value: new THREE.Vector3(...b) }, uProbe: { value: new THREE.Vector3(...p) } } });
+    }
+    m.name = src.name; o.material = m; o.frustumCulled = true;
+    if (atlas === 'glass') o.renderOrder = 5;
+    g.add(o);
+  }
+  g.visible = false;
+
+  let probed = false;
+  return {
+    group: g,
+    place(y, side) {
+      const s = side === 'B' ? 1 : -1;
+      g.position.set(s, y, 0); g.scale.set(s, 1, 1); g.updateMatrixWorld(true);
+      origin.value.copy(g.position); mirror.value.set(s, 1, 1);
+    },
+    /** Photograph each room once from inside; glossy surfaces reflect these. */
+    probe(renderer, scene) {
+      if (probed) return; probed = true;
+      const pm = new THREE.PMREMGenerator(renderer), was = g.visible, save = [g.position.clone(), g.scale.x];
+      this.place(g.position.y, 'B'); g.visible = true;
+      for (let pass = 0; pass < 2; pass++) {
+        const maps = {};
+        for (const r in PROBES) maps[r] = pm.fromScene(scene, 0, .05, 4000, { size: 256, position: new THREE.Vector3(...PROBES[r][2]).add(g.position) }).texture;
+        for (const r in byRoom) for (const m of byRoom[r]) { m.envMap = maps[r] || maps.living; m.needsUpdate = pass === 0; }
+      }
+      pm.dispose(); g.visible = was; this.place(save[0].y, save[1] > 0 ? 'B' : 'A');
+    },
+    toWorld(p, side) { return new THREE.Vector3(p[0] * g.scale.x, p[1], -p[2]).add(g.position); },
+  };
+}
