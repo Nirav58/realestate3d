@@ -434,10 +434,11 @@ def render_setup(spp):
     sc.render.engine = "CYCLES"; c = sc.cycles; c.device = "CPU"; c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = .02; c.adaptive_min_samples = max(8, spp // 4)
     c.max_bounces = 7; c.diffuse_bounces = 4; c.glossy_bounces = 3; c.transmission_bounces = 6; c.transparent_max_bounces = 12; c.caustics_reflective = c.caustics_refractive = False
     c.sample_clamp_indirect = 6; c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "ACCURATE"; c.use_light_tree = True
-    sc.render.use_persistent_data = True; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"; sc.view_settings.exposure = EXPO
+    sc.render.use_persistent_data = True; sc.view_settings.view_transform = VIEW; sc.view_settings.look = LOOK; sc.view_settings.exposure = EXPO
     sc.render.image_settings.file_format = "PNG"
 
 
+VIEW, LOOK = "AgX", "AgX - Medium High Contrast"
 EXPO = float(os.environ.get("EXPO", "0.05"))
 CAMS = {"living": ((10.2, 1.0, 1.5), (15.6, 3.6, 1.05), 76), "living2": ((15.1, 5.35, 1.5), (10.0, 1.2, 1.15), 76), "kitchen": ((10.0, 5.2, 1.5), (15.2, 9.2, 1.0), 74),
         "primary": ((4.1, 5.75, 1.5), (.5, 2.3, .9), 76), "bath": ((3.75, 7.0, 1.5), (1.9, 9.7, .98), 78), "bed2": ((8.6, 4.45, 1.5), (5.6, 1.9, .92), 78), "foyer": ((10.3, 6.35, 1.5), (7.3, 8.3, 1.25), 72), "balcony": ((9.35, -.75, 1.5), (15.4, -2.9, 1.15), 78),
@@ -449,14 +450,15 @@ def develop(raw, path):
     im = bpy.data.images.load(raw); im.colorspace_settings.name = "Linear Rec.709"; r = sc.render.image_settings; keep = r.file_format; r.file_format = "PNG"; im.save_render(path, scene=sc); r.file_format = keep; bpy.data.images.remove(im)
 
 
-def shoot(path, p, t=None, fov=70, pano=False, w=800, h=480):
+def shoot(path, p, t=None, fov=70, pano=False, w=800, h=480, raw_too=False):
+    raw_too = raw_too or pano
     sc.render.resolution_x, sc.render.resolution_y = w, h; cd = bpy.data.cameras.new("c"); o = bpy.data.objects.new("c", cd); o.location = p; sc.collection.objects.link(o); sc.camera = o; cd.clip_end = 30000; cd.clip_start = .02
     if pano:
         cd.type = "PANO"; cd.panorama_type = "EQUIRECTANGULAR"; o.rotation_euler = (math.pi / 2, 0, 0)
     else:
         cd.angle = math.radians(fov); o.rotation_euler = (Vector(t) - Vector(p)).to_track_quat("-Z", "Y").to_euler()
-    raw = path.replace('.png', '.exr') if pano else path
-    if pano: sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '16'; sc.render.image_settings.exr_codec = 'DWAA'
+    raw = path.replace('.png', '.exr') if raw_too else path
+    if raw_too: sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_depth = '16'; sc.render.image_settings.exr_codec = 'DWAA'
     sc.render.filepath = raw; t0 = time.time(); bpy.ops.render.render(write_still=True)
-    if pano: develop(raw, path)
+    if raw_too: develop(raw, path)
     print(os.path.basename(path), round(time.time() - t0), "s", flush=True)

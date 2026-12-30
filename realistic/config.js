@@ -11,9 +11,11 @@ export default {
     { id: 'primary', name: 'Primary bedroom', short: 'Primary', area: 335, at: [4.1, 5.75], look: [.5, 2.3, .9], next: ['bath', 'kitchen'], pin: [1.8, 3.0] },
     { id: 'bath', name: 'Primary bath', short: 'Bath', area: 170, at: [3.75, 7.0], look: [1.9, 9.7, .98], next: ['primary'], pin: [2.3, 8.6] },
     { id: 'bed2', name: 'Bedroom 2', area: 240, at: [8.6, 4.45], look: [5.6, 1.9, .92], next: ['kitchen'], pin: [6.4, 2.6] },
-    { id: 'foyer', name: 'Foyer & pooja', short: 'Foyer', area: 120, at: [10.3, 6.35], look: [7.3, 8.3, 1.25], next: ['kitchen', 'living'], pin: [8.4, 8.6] },
+    { id: 'foyer', name: 'Foyer & pooja', short: 'Foyer', area: 120, at: [10.3, 6.35], look: [7.3, 8.3, 1.25], next: ['kitchen', 'living'], pin: [8.4, 8.6], upTo: 10 },
     { id: 'balcony', name: 'Balcony', area: 440, at: [9.35, -.75], look: [15.4, -2.9, 1.15], next: ['living'], pin: [12.9, -1.25] },
   ],
-  orbit: { from: -72, step: 3, frames: 49, radius: 300, eye: 58, aim: 57, fov: 50, start: 9 },
+  baseHeight: 13.6,
+  // where the tower was photographed from: degrees around it, then metres. Must match tools/shoot.py
+  orbit: { views: [-64, -48, -32, -16, 0, 16, 32, 48, 64], radius: 318, eye: 40, aim: 47, fov: 57, start: 6 },
   plan: { eye: [8.5, -10.6, 21.5], aim: [8.5, 3.35, 0], fov: 40, ratio: .72 },
 };
