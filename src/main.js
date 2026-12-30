@@ -163,7 +163,7 @@ const upp = (e) => {
   if (moved < 6 && S.mode === 'tower' && e.type === 'pointerup') { const h = hit(e); if (h) { if (e.pointerType === 'touch' && S.hover !== h.join('')) { setHover(...h); ui.tip(e.clientX, e.clientY); } else enter(...h); } else setHover(null); }
 };
 canvas.addEventListener('pointerup', upp); canvas.addEventListener('pointercancel', upp);
-canvas.addEventListener('pointerleave', () => S.mode === 'tower' && !ptr.size && setHover(null));
+canvas.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && S.mode === 'tower' && !ptr.size && setHover(null));
 function zoom(d) {
   if (S.mode === 'tower') S.goal.r = clamp(S.goal.r * Math.exp(d * .0008), 95, orbitR() * 1.35);
   else if (S.mode === 'map') S.mapGoal.z = clamp(S.mapGoal.z * Math.exp(d * .0008), .55, 1.25);
