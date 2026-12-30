@@ -169,7 +169,7 @@ function zoom(d) {
   else if (S.mode === 'map') S.mapGoal.z = clamp(S.mapGoal.z * Math.exp(d * .0008), .55, 1.25);
   else if (S.mode === 'room') { S.roll = clamp(S.roll - d * .011, -5, 5); ui.looked(); }
 }
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(clamp(e.deltaY, -120, 120)); }, { passive: false });
+addEventListener('wheel', (e) => { if (e.target !== canvas && !(S.mode === 'room' && e.target.closest?.('.roomui'))) return; e.preventDefault(); zoom(clamp(e.deltaY, -120, 120)); }, { passive: false });
 addEventListener('keydown', (e) => {
   if (ui.busy() || e.target.closest?.('input,select')) return;
   if (e.key === 'Escape') { if (S.mode === 'room') toMap(); else if (S.mode === 'map') toTower(); }
