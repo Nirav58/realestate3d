@@ -252,7 +252,7 @@ def sofa():
         k.rbox(w, d, h, m, r=rr, seg=3, loc=(x, y, z), R=R)
     r(L, dp, .2, "linen", 0, dp / 2, .1, .04)
     for s in (-1, 1):
-        r(.2, dp, .46, "linen", s * (L / 2 - .1), dp / 2, .12, .07)
+        r(.21, dp + .02, .46, "linen", s * (L / 2 - .095), dp / 2 + .005, .12, .07)
     r(L - .3, .22, .62, "linen", 0, .11, .14, .08)
     w = (L - .42) / 3
     for i in range(3):
@@ -788,6 +788,7 @@ def bed2():
 def balcony():
     k.room, k.atlas = "balcony", "shell"
     floor(-.2, -2.4, 17.2, 0, "deck", z=-.02)
+    k.box(-.2, -2.55, -.32, 17.2, -2.4, .04, "facade", skip="b")
     # slatted ceiling, single sided planks
     n = 22
     for i in range(n):
