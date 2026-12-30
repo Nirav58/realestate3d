@@ -11,4 +11,4 @@ for f in ("assets/lm_shell.webp", "assets/lm_shell_s.webp"):
         for s, e in bands:
             r0, r1 = sorted((px(s - .05), px(e + .05))); r0, r1 = int(np.floor(r0)) - 1, int(np.ceil(r1)) + 1; c = o[int((px(s) + px(e)) / 2), a + 3:b - 3].mean()
             k = np.linspace(0, 1, r1 - r0 + 1)[:, None, None]; o[r0:r1 + 1, a:b] = im[r0 - 1, a:b][None] * (1 - k) + im[r1 + 1, a:b][None] * k; print(f, "middle before", round(c, 1), "after", round(o[(r0 + r1) // 2, a + 3:b - 3].mean(), 1), "rows", r0, r1)
-    if "-n" not in sys.argv: Image.fromarray(o.round().clip(0, 255).astype("uint8")).save(f, quality=90, method=6)
+    if "-n" not in sys.argv: Image.fromarray(o.round().clip(0, 255).astype("uint8")).save(f, lossless=True, quality=100, method=6)
