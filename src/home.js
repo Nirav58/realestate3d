@@ -10,6 +10,12 @@ const PROBES = {
   bed2: [[4.95, 0, -5.2], [9.25, 2.95, 0], [7.6, 1.5, -2.4]], balcony: [[-.2, 0, 0], [17.2, 2.7, 60], [10.6, 1.5, 1.3]],
 };
 
+/** Two inside walls end exactly flush with the front wall; the two surfaces would flicker, so the hidden end caps go. */
+function unflush(g) {
+  const p = g.attributes.position, x = g.index; if (!x) return 0; let n = 0;
+  for (let i = 0; i < x.count; i += 3) { const v = [0, 1, 2].map((k) => x.getX(i + k)); if (v.every((j) => Math.abs(p.getZ(j)) < .003) && [[4.8, 4.95], [9.25, 9.4]].some(([a, b]) => v.every((j) => p.getX(j) > a - .004 && p.getX(j) < b + .004))) { x.setX(i + 1, v[0]); x.setX(i + 2, v[0]); n++; } }
+  g.userData.capped = n; return n;
+}
 export async function makeHome(gltf, small) {
   const g = new THREE.Group();
   const s = small ? '_s' : '';
@@ -18,6 +24,7 @@ export async function makeHome(gltf, small) {
   const byRoom = {}, floor = new Floor();
   const meshes = plain(gltf);
   for (const o of meshes) {
+    if (o.userData.atlas === 'shell') unflush(o.geometry);
     const src = o.material, [base, room] = src.name.split('@');
     const atlas = o.userData.atlas;
     if (atlas === 'shell' || atlas === 'furn' || atlas === 'soft' || base === 'glass') floor.add(o.geometry.attributes.position, o.geometry.index);
