@@ -126,7 +126,7 @@ function step(dt) {
     let p = at(byId[S.spot]); if (S.fly) { S.fly.t += dt / S.fly.d; const f = S.fly; p = f.step(soft(Math.min(f.t, 1))); if (f.t >= 1) f.done(); }
     else { if (S.auto) S.yaw -= dt * .16; else if (!ptr.size) { S.yaw += S.vy; S.pitch = clamp(S.pitch + S.vp, -1.2, 1.2); const f = Math.exp(-5 * dt); S.vy *= f; S.vp *= f; } }
     roomCam(p); gl.render(world, cam);
-    const n = S.fly ? [] : byId[S.spot].next; for (const [b, s] of rings) { let on = n.includes(s.id); if (on) { v2.set(s.at[0], .02, -s.at[1]).project(cam); on = v2.z < 1 && Math.abs(v2.x) < .96 && Math.abs(v2.y) < .94; if (on) b.style.transform = `translate(${((v2.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - v2.y) / 2 * innerHeight).toFixed(1)}px)`; } b.classList.toggle('on', on); }
+    const n = S.fly ? [] : byId[S.spot].next; for (const [b, s] of rings) { let on = n.includes(s.id); if (on) { v2.set(s.at[0], .02, -s.at[1]).project(cam); on = v2.z < 1 && Math.abs(v2.x) < .96 && Math.abs(v2.y) < .94 && !(v2.y < -1 + 520 / innerHeight && v2.x < -1 + 900 / innerWidth) && !(innerWidth > 820 && v2.x > 1 - 330 / innerWidth); if (on) b.style.transform = `translate(${((v2.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - v2.y) / 2 * innerHeight).toFixed(1)}px)`; } b.classList.toggle('on', on); }
   }
 }
 let t0 = 0; function loop(t) { requestAnimationFrame(loop); const d = Math.min((t - t0) / 1000, .05); t0 = t; if (!document.hidden) step(d); }
