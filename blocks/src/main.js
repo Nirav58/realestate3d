@@ -20,7 +20,8 @@ const frag = `precision highp sampler2DArray; uniform sampler2DArray tex; unifor
     #ifdef CLEAR
       if (layer == WATER_L || layer == POOL_L) u += vec2(floor(t * 3.) / 16., floor(t * 1.4) / 16.);
     #endif
-    vec4 c = texture(tex, vec3(u, layer));
+    vec2 p = u * 16., fw = max(fwidth(uvl.xy * 16.), vec2(1e-4)), i = floor(p + .5); vec2 g = i + clamp((p - i) / fw, -.5, .5);      // crisp pixels with soft edges, no crawling
+    vec4 c = textureGrad(tex, vec3(g / 16., layer), dFdx(uvl.xy), dFdy(uvl.xy));
     #ifndef CLEAR
       if (c.a < .5) discard;
     #endif
@@ -49,7 +50,7 @@ const flat = (c, k = 1) => new THREE.ShaderMaterial({ uniforms: { ...U, c: { val
     #endif
     w = l.xyz; vec4 p = modelViewMatrix * l; dist = length(p.xyz); gl_Position = projectionMatrix * p; }`,
   fragmentShader: `uniform vec3 c, sunC, fogC; uniform float sunL, fogD, win; varying float dist; varying vec3 n, w; void main(){ float f = n.y > .5 ? 1. : abs(n.x) > .5 ? .74 : .86; vec3 o = c * (sunC * sunL * f + .05);
-    if (win > 1.) { vec2 g = vec2(abs(n.x) > .5 ? w.z : w.x, w.y) / 5.; vec2 q = fract(g); float r = fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.); if (n.y < .5 && q.x > .3 && q.x < .75 && q.y > .3 && q.y < .75) o = mix(o * .72, vec3(1., .78, .42), step(.55, r) * (1. - sunL)); }
+    if (win > 1.) { vec2 g = vec2(abs(n.x) > .5 ? w.z : w.x, w.y) / 5.; vec2 q = fract(g); float fr = smoothstep(.25, .7, max(fwidth(g.x), fwidth(g.y))); float r = fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.); if (n.y < .5 && q.x > .3 && q.x < .75 && q.y > .3 && q.y < .75) o = mix(o, mix(o * .72, vec3(1., .78, .42), step(.55, r) * (1. - sunL)), 1. - fr); if (n.y < .5) o *= 1. - .06 * fr; }
     o = mix(o, fogC, (1. - exp(-pow(dist * fogD * (win > 1. ? .55 : 1.), 2.))) ); gl_FragColor = vec4(o, 1.);
     #include <colorspace_fragment>
   }` });
@@ -96,7 +97,7 @@ const toast = (t, ms = 2600) => { const n = $('#toast'); n.textContent = t; n.hi
 const pinEls = []; for (const r of cfg.rooms) { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<span></span><small></small>'; b.children[0].textContent = r.name; b.children[1].textContent = `${r.area} sq ft`; b.onclick = () => walkIn(r.id); li.append(b); $('#rooms').append(li); const p = document.createElement('button'); p.type = 'button'; p.className = 'pin'; p.textContent = innerWidth < 820 ? r.short || r.name : r.name; p.onclick = () => walkIn(r.id); $('#pins').append(p); pinEls.push([p, r]); }
 HOTBAR.forEach((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.backgroundImage = `url(${icon(n)})`; b.setAttribute('aria-label', n); b.innerHTML = `<span>${i + 1}</span>`; b.onclick = () => slot(i); $('#bar').append(b); });
 const slot = (i) => { S.slot = (i + HOTBAR.length) % HOTBAR.length; [...$('#bar').children].forEach((b, k) => b.setAttribute('aria-pressed', k === S.slot)); }; slot(0);
-$('#help').textContent = 'W A S D to walk, Space to jump, Shift to run. Click breaks a block, right click places one. F to fly, V to change view.';
+$('#help').textContent = 'W A S D to walk, Space to jump, Shift to run. Click breaks a block, right click places one. Scroll to zoom in or out, F to fly, 1 to 9 to choose a block.';
 $('#garden').onclick = () => { spawn(112.5, G, 124.5, 0); toast('Find the 8 golden kites!'); }; $('#walk').onclick = () => walkIn('living'); $('#toPlan').onclick = () => openPlan(S.floor, S.side); $('#toTower').onclick = toTower; $('#logo').onclick = (e) => { e.preventDefault(); toTower(); };
 $('#up').onclick = () => openPlan(S.floor + 1, S.side); $('#down').onclick = () => openPlan(S.floor - 1, S.side); document.querySelectorAll('[data-side]').forEach((n) => (n.onclick = () => openPlan(S.floor, n.dataset.side)));
 $('#time').onclick = () => { S.tgt = (S.tgt + 1) % 3; $('#time').textContent = ['Evening', 'Night', 'Day'][S.tgt]; }; $('#sound').onclick = () => { S.sound = !S.sound; $('#sound').textContent = S.sound ? 'Sound on' : 'Sound off'; $('#sound').setAttribute('aria-pressed', S.sound); };
@@ -139,7 +140,7 @@ addEventListener('pointermove', (e) => {
 const up = (e) => { const p = ptr.get(e.pointerId); if (!ptr.delete(e.pointerId)) return; pinch = 0; if (e.type !== 'pointerup' || moved > 6) return; if (S.mode === 'tower') { const h = hit(e); if (!h) return setHover(null); if (e.pointerType === 'touch' && String(S.hover) !== String(h)) { setHover(...h); tipAt(e); } else openPlan(...h); } else if (S.mode === 'walk' && !touch && document.pointerLockElement !== el && P.click) act(p[2] === 2 ? 'place' : 'break'); P.click = true; };
 el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 const look = (dx, dy, k) => { P.yaw -= dx * k; P.pitch = clamp(P.pitch - dy * k, -1.5, 1.5); };
-const zoom = (d) => { if (S.mode === 'tower') S.gr = clamp(S.gr * Math.exp(d * .0009), 60, 290); else if (S.mode === 'plan') S.pz = clamp(S.pz * Math.exp(d * .0009), .55, 1.3); else slot(S.slot + Math.sign(d)); };
+const zoom = (d) => { if (S.mode === 'tower') S.gr = clamp(S.gr * Math.exp(d * .0009), 60, 290); else if (S.mode === 'plan') S.pz = clamp(S.pz * Math.exp(d * .0009), .55, 1.3); else { P.dist = clamp((S.first ? .6 : P.dist) * Math.exp(d * .0022), .6, 11); const f = P.dist < 1.3; if (f && d > 0) P.dist = 2.2; if ((P.dist < 1.3) !== S.first) cam.click(); } };
 el.addEventListener('wheel', (e) => { e.preventDefault(); zoom(clamp(e.deltaY, -120, 120)); }, { passive: false });
 addEventListener('keydown', (e) => { if (dlg.open || e.target.closest?.('input')) return; keys[e.code] = true; if (S.mode === 'walk') { if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'KeyV') cam.click(); if (e.code === 'KeyF') { P.fly = !P.fly; toast(P.fly ? 'Flying: Space up, Shift down' : 'Walking', 1500); } if (/^Digit[1-9]$/.test(e.code)) slot(+e.code[5] - 1); if (e.code === 'KeyP') openPlan(S.floor, S.side); if (e.code === 'KeyQ') act('break'); if (e.code === 'KeyE') act('place'); } else if (e.code === 'Escape' && S.mode === 'plan') toTower(); });
 addEventListener('keyup', (e) => (keys[e.code] = false)); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -196,15 +197,15 @@ function step(dt) {
     for (const r of ricks) { r.x += r.d * dt * 6; if (r.x > NX - 14) r.x = 14; if (r.x < 14) r.x = NX - 14; r.m.position.set(r.x, G, r.d > 0 ? 71 : 67.6); r.m.rotation.y = -r.d * Math.PI / 2; for (const w of r.m.userData.wheels) w.rotation.x += dt * 9; tint(r.m, lightAt(r.x, G + 1, 69)); }
     for (const g of golds) { g.m.rotation.y += dt * 1.8; g.m.position.y = g.y + Math.sin(U.t.value * 2 + g.i) * .12; }
   }
-  if (S.mode === 'tower') { if (!ptr.size && !S.hover) S.gth += dt * .05; S.th = damp(S.th, S.gth, 5, dt); S.ph = damp(S.ph, S.gph, 5, dt); S.r = damp(S.r, S.gr * (camera.aspect < 1 ? 1.35 : 1), 4, dt); const t = V(112, 50, 112); camera.position.set(Math.sin(S.th) * Math.sin(S.ph), Math.cos(S.ph), Math.cos(S.th) * Math.sin(S.ph)).multiplyScalar(S.r).add(t); camera.fov = 45; camera.lookAt(t); shift(0); }
+  if (S.mode === 'tower') { if (!ptr.size && !S.hover) S.gth += dt * .05; S.th = damp(S.th, S.gth, 5, dt); S.ph = damp(S.ph, S.gph, 5, dt); S.r = damp(S.r, S.gr * (camera.aspect < 1 ? 1.35 : 1), 4, dt); const t = V(112, 50, 112); camera.near = 4; camera.position.set(Math.sin(S.th) * Math.sin(S.ph), Math.cos(S.ph), Math.cos(S.th) * Math.sin(S.ph)).multiplyScalar(S.r).add(t); camera.fov = 45; camera.lookAt(t); shift(0); }
   else if (S.mode === 'fly') { const f = S.fly; f.t += dt / f.d; const e = 1 - (1 - Math.min(f.t, 1)) ** 3; camera.position.lerpVectors(f.a, f.b, e); camera.lookAt(f.la.clone().lerp(f.lb, Math.min(1, e * 1.4))); if (f.t >= 1) f.done(); }
-  else if (S.mode === 'plan') { const y = floorY(S.floor), t = V(hx(S.side, 10.5) + .5, y, hz(4.2)), pw = innerWidth > 820 ? 366 : 0, a = camera.aspect * (1 - pw / innerWidth); camera.fov = 38; const d = Math.max(27 / (2 * .344 * a), pw ? 22 / (2 * .344) : 46) * S.pz * (pw ? 1 : 1.02); if (!pw) t.z += d * .18; camera.position.set(t.x + Math.sin(S.pth) * d * .56, y + d * .83, t.z + Math.cos(S.pth) * d * .56); camera.lookAt(t); shift(pw / 2); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); for (const [p, r] of pinEls) { const q = V(hx(S.side, r.pin[0]) + .5, y + r.pin[1], hz(r.pin[2]) + .5).project(camera); p.style.transform = `translate(${((q.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - q.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -50%)`; } }
+  else if (S.mode === 'plan') { camera.near = 1; const y = floorY(S.floor), t = V(hx(S.side, 10.5) + .5, y, hz(4.2)), pw = innerWidth > 820 ? 366 : 0, a = camera.aspect * (1 - pw / innerWidth); camera.fov = 38; const d = Math.max(27 / (2 * .344 * a), pw ? 22 / (2 * .344) : 46) * S.pz * (pw ? 1 : 1.02); if (!pw) t.z += d * .18; camera.position.set(t.x + Math.sin(S.pth) * d * .56, y + d * .83, t.z + Math.cos(S.pth) * d * .56); camera.lookAt(t); shift(pw / 2); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); for (const [p, r] of pinEls) { const q = V(hx(S.side, r.pin[0]) + .5, y + r.pin[1], hz(r.pin[2]) + .5).project(camera); p.style.transform = `translate(${((q.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - q.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%, -50%)`; } }
   else if (S.mode === 'walk') { shift(0); move(dt); follow(dt); }
   camera.updateProjectionMatrix(); renderer.render(scene, camera);
 }
 function shift(x) { if (x) camera.setViewOffset(innerWidth, innerHeight, x, 0, innerWidth, innerHeight); else if (camera.view?.enabled) camera.clearViewOffset(); }
 let dpr = test ? 1 : Math.min(devicePixelRatio, touch ? 1.5 : 2); function resize() { camera.aspect = innerWidth / innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); } addEventListener('resize', resize);
-let t0 = 0, slow = .016, fr = 0; function loop(t) { requestAnimationFrame(loop); const raw = (t - t0) / 1000; t0 = t; if (document.hidden || raw > 1) return; step(Math.min(raw, .05)); if (!test && ++fr > 60) { slow = lerp(slow, raw, .04); if (slow > .03 && dpr > .75) { dpr *= .82; resize(); slow = .016; fr = 0; } } }
+let t0 = 0, slow = .016, fr = 0; function loop(t) { requestAnimationFrame(loop); const raw = (t - t0) / 1000; t0 = t; if (document.hidden || raw > 1) return; if (!test && ++fr > 60) { slow = lerp(slow, raw, .04); if (slow > .03 && dpr > .75) { dpr *= .82; resize(); slow = .016; fr = 0; } } step(Math.min(raw, .05)); }
 
 // ---------------------------------------------------------------- load
 const wait = () => new Promise((r) => setTimeout(r, 0)), prog = (k) => { $('#prog').style.transform = `scaleX(${k})`; };

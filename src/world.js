@@ -29,7 +29,7 @@ function river(t) {
         vec3 s = vec3(0.);
         for (int i = 0; i < 3; i++) {
           float cell = 9. + float(i) * 13.; float id = floor(x / cell); float h = h11(id + float(i) * 91.7);
-          float col = smoothstep(.5, .12, abs(fract(x / cell) - .5));
+          float col = smoothstep(.5, .12, abs(fract(x / cell) - .5)); float wide = smoothstep(.25, .8, fwidth(x) / cell); col = mix(col, .4, wide); h = mix(h, .62, wide);
           float top = 16. + 90. * h * h;
           vec3 c = mix(vec3(1., .62, .30), vec3(.75, .85, 1.), step(.80, h11(id * 3.1 + 5.)));
           s += c * col * step(.42, h) * smoothstep(top, top * .1, y) * (.5 + h);
@@ -72,11 +72,13 @@ function windowMat() {
         vec2 cell = vec2(3.2 + 2. * fract(s * 7.), 3.3); vec2 id = floor(u / cell), f = fract(u / cell);
         float h = h21(id + floor(s * 931.)); float dist = length(w - cameraPosition);
         float aa = clamp(1.4 - dist * .0011, .25, 1.);
-        float win = smoothstep(.14, .22, f.x) * smoothstep(.86, .78, f.x) * smoothstep(.22, .3, f.y) * smoothstep(.85, .77, f.y);
-        float lit = step(.64 + .22 * fract(s * 13.), h);
-        vec3 warm = mix(vec3(1., .66, .34), vec3(1., .86, .66), h21(id + 9.)); warm = mix(warm, vec3(.62, .8, 1.), step(.93, h21(id + 3.)));
+        vec2 fw = fwidth(u / cell) + 1e-4; vec2 e = max(fw, vec2(.05));
+        vec2 w0 = smoothstep(vec2(.18, .26) - e, vec2(.18, .26) + e, f) * smoothstep(vec2(.82, .81) + e, vec2(.82, .81) - e, f);
+        float far = smoothstep(.28, .85, max(fw.x, fw.y)); float win = mix(w0.x * w0.y, .35, far);      // beyond a pixel, show the average
+        float th = .64 + .22 * fract(s * 13.); float lit = mix(step(th, h), 1. - th, far);
+        vec3 warm = mix(vec3(1., .66, .34), vec3(1., .86, .66), h21(id + 9.)); warm = mix(warm, vec3(.62, .8, 1.), step(.93, h21(id + 3.))); warm = mix(warm, vec3(1., .76, .50), far);
         vec3 wall = vec3(.012, .022, .070) * (.7 + .8 * fract(s * 23.)) * (1. + .5 * n.x) + vec3(.055, .030, .018) * exp(-l.y * .16);
-        vec3 c = wall + warm * win * lit * (.8 + .9 * h21(id + 1.)) * aa * (1. - up);
+        vec3 c = wall + warm * win * lit * (.8 + .9 * mix(h21(id + 1.), .5, far)) * aa * (1. - up);
         c = mix(c, vec3(.010, .018, .060), up);
         gl_FragColor = vec4(haze(c, w), 1.);
       }`,

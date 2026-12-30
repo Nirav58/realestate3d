@@ -88,7 +88,7 @@ export function makeTexture() {
     d.set(l, i * S * S * 4);
   });
   const t = new THREE.DataArrayTexture(d, S, S, N);
-  t.format = THREE.RGBAFormat; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.generateMipmaps = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  t.format = THREE.RGBAFormat; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 /** Small picture of a block for buttons. */

@@ -26,7 +26,7 @@ const S = {
   mode: 'load', floor: cfg.startFloor, side: 'B', room: null, hover: null, top: false,
   orbit: { th: .62, ph: 1.42, r: 268, y: 55 }, goal: { th: .62, ph: 1.42, r: 268, y: 55 }, spin: 0,
   map: { th: 0, ph: 0, z: 1 }, mapGoal: { th: 0, ph: 0, z: 1 },
-  yaw: 0, pitch: 0, vy: 0, vp: 0, fovMul: 1, shift: 0, shiftGoal: 0, auto: false, hop: 0,
+  yaw: 0, pitch: 0, vy: 0, vp: 0, fovMul: 1, shift: 0, shiftGoal: 0, auto: false, hop: 0, roll: 0, wf: 0, wr: 0,
 };
 let W = 1, H = 1, dpr = 1, fly = null, tower, home, world, veil, homeReady;
 
@@ -75,7 +75,7 @@ async function enter(floor, side, room) {
   ui.mode('fly'); 
   if (!home) { ui.wait(true); await homeReady; ui.wait(false); }
   place(); S.map = { th: 0, ph: 0, z: 1 }; S.mapGoal = { th: 0, ph: 0, z: 1 };
-  home.group.visible = true; home.probe(renderer, scene);
+  home.group.visible = true; await home.probe(renderer, scene, camera);
   const h = (x, y, d) => home.toWorld([x, y, d]);
   const at = (p, t) => ({ p, q: look(p, t) });
   S.shiftGoal = 0;
@@ -90,7 +90,7 @@ function veilTo(k) { veil.visible = k > .001; veil.material.uniforms.k.value = k
 
 function arriveMap() { S.mode = 'map'; S.room = null; veilTo(1); S.shiftGoal = ui.panelWidth() / 2; ui.home(S.floor, S.side); ui.mode('map'); hash(); }
 function arriveRoom() {
-  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); S.yaw = e.y; S.pitch = e.x; S.vy = S.vp = 0; S.fovMul = 1; S.baseFov = camera.fov;
+  const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); S.yaw = e.y; S.pitch = e.x; S.vy = S.vp = S.roll = S.wf = S.wr = 0; S.fovMul = 1; S.baseFov = camera.fov;
   tower.floors(true); S.mode = 'room'; ui.mode('room'); hash();
 }
 function toRoom(id) {
@@ -167,7 +167,7 @@ canvas.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && S.mo
 function zoom(d) {
   if (S.mode === 'tower') S.goal.r = clamp(S.goal.r * Math.exp(d * .0008), 95, orbitR() * 1.35);
   else if (S.mode === 'map') S.mapGoal.z = clamp(S.mapGoal.z * Math.exp(d * .0008), .55, 1.25);
-  else if (S.mode === 'room') S.fovMul = clamp(S.fovMul * Math.exp(d * .0008), .55, 1.2);
+  else if (S.mode === 'room') { S.roll = clamp(S.roll - d * .011, -5, 5); ui.looked(); }
 }
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(clamp(e.deltaY, -120, 120)); }, { passive: false });
 addEventListener('keydown', (e) => {
@@ -175,17 +175,18 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (S.mode === 'room') toMap(); else if (S.mode === 'map') toTower(); }
   const a = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; const b = { ArrowUp: 1, ArrowDown: -1 }[e.key];
   if (a) { if (S.mode === 'room') S.vy += a * .02; else if (S.mode === 'tower') S.goal.th -= a * .15; else if (S.mode === 'map') S.mapGoal.th = clamp(S.mapGoal.th - a * .12, -.7, .7); }
-  if (b) { if (S.mode === 'room') S.vp += b * .012; else if (S.mode === 'map' && e.target === document.body) setFloor(S.floor + b, S.side); }
+  if (b) { if (S.mode === 'map' && e.target === document.body) setFloor(S.floor + b, S.side); }
 });
 
 // ---------------------------------------------------------------- frame
 function resize() { W = innerWidth; H = innerHeight; camera.aspect = W / H; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); post.size(W, H, dpr); if (S.mode === 'tower' || S.mode === 'load') S.goal.r = S.orbit.r = orbitR(); if (S.mode === 'map') S.shiftGoal = ui.panelWidth() / 2; if (S.mode === 'room') S.baseFov = roomPose(S.room).fov; camera.updateProjectionMatrix(); }
-const maxDpr = Math.min(devicePixelRatio, small ? 1.6 : 2); dpr = params.has('shot') ? +params.get('shot') || 1 : maxDpr; addEventListener('resize', resize);
+const maxDpr = Math.min(devicePixelRatio, 1.6); dpr = params.has('shot') ? +params.get('shot') || 1 : maxDpr; addEventListener('resize', resize);
 
 const pq = new THREE.Quaternion(), pp = V(0, 0, 0), eul = new THREE.Euler(0, 0, 0, 'YXZ'), clock = new THREE.Timer(); let slow = 0, frames = 0;
 function step(dt) {
   time.value += dt; world?.children.forEach((c) => c.userData.tick?.());
   pq.copy(camera.quaternion); pp.copy(camera.position);
+  const near = S.mode === 'tower' || S.mode === 'fly' && !home?.group.visible ? 6 : S.mode === 'map' ? 1 : S.mode === 'fly' ? clamp(camera.position.distanceTo(home.toWorld([8.5, 1, 3])) * .06 - .5, .08, 6) : .08; if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }   // more depth precision, no flicker
   if (S.mode === 'tower') {
     if (!calm && !ptr.size && !S.hover && performance.now() - last > 3500) S.goal.th += dt * .035;
     for (const k in S.goal) S.orbit[k] = damp(S.orbit[k], S.goal[k], k === 'th' || k === 'ph' ? 4.5 : 3.2, dt);
@@ -196,7 +197,7 @@ function step(dt) {
   } else if (S.mode === 'room') {
     if (S.auto) S.vy = damp(S.vy, -.0042 * dt * 60, 3, dt);
     if (!ptr.size) { S.yaw += S.vy; S.pitch = clamp(S.pitch + S.vp, -.95, .95); const f = Math.exp(-5 * dt); if (!S.auto) S.vy *= f; S.vp *= f; }
-    eul.set(S.pitch, S.yaw, 0); camera.quaternion.setFromEuler(eul); camera.fov = damp(camera.fov, S.baseFov * S.fovMul, 6, dt); camera.updateProjectionMatrix();
+    walk(dt); eul.set(S.pitch, S.yaw, 0); camera.quaternion.setFromEuler(eul); camera.fov = damp(camera.fov, S.baseFov * S.fovMul, 6, dt); camera.updateProjectionMatrix();
   } else if (fly) {
     fly.t += dt / fly.f.seconds; fly.f.at(fly.t, camera); fly.during?.(fly.t);
     if (fly.t >= 1) { const d = fly.done; fly = null; d(); }
@@ -212,13 +213,22 @@ function step(dt) {
   } else v.multiplyScalar(.6);
   post.render();
 }
+/** Scroll, W/S and up/down walk where you look; A/D step sideways. Walls and furniture stop you. */
+function walk(dt) {
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), k = 1 - Math.exp(-9 * dt);
+  S.wf += (f * 2 - S.wf) * k; S.wr += (r * 1.6 - S.wr) * k; const roll = S.roll * (1 - Math.exp(-5.5 * dt)); S.roll -= roll; if (Math.abs(S.roll) < .002) S.roll = 0;
+  const go = roll * .42 + S.wf * dt, side = S.wr * dt; if (Math.abs(go) + Math.abs(side) < 1e-5) return;
+  const s = Math.sin(S.yaw), c = Math.cos(S.yaw), dx = -s * go + c * side, dz = -c * go - s * side, m = home.group.scale.x, p = home.toLocal(camera.position);
+  if (home.floor.move(p, dx * m, dz) < 1e-5) S.roll *= .5; camera.position.x = p.x * m + home.group.position.x; camera.position.z = p.z + home.group.position.z; const y = home.group.position.y + 1.5; camera.position.y = damp(camera.position.y, y, 6, dt); S.moved = true;
+}
+const keys = {}; addEventListener('keydown', (e) => { if (!ui.busy() && !e.target.closest?.('input,select')) keys[e.code] = true; }); addEventListener('keyup', (e) => (keys[e.code] = false)); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 function apply(o) { camera.position.copy(o.p); camera.quaternion.copy(o.q); if (camera.fov !== o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); } }
 function project(pin) { const p = home.toWorld(pin).project(camera); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z < 1]; }
 function loop(now) {
   requestAnimationFrame(loop); clock.update(now); const raw = clock.getDelta(); if (document.hidden) return;
-  step(Math.min(raw, .05));
   // step the resolution down on slower machines
   if (S.mode !== 'load' && ++frames > 40 && !params.has('shot')) { slow = lerp(slow, raw, .04); if (slow > .030 && dpr > .8) { dpr = Math.max(.8, dpr * .82); slow = .016; frames = 0; resize(); } }
+  step(Math.min(raw, .05));      // after any resize, so the screen is never left empty
 }
 
 // ---------------------------------------------------------------- load
@@ -233,11 +243,12 @@ function loop(now) {
   const gl = await loadGlb('assets/site.glb', (a, b) => ui.progress(.1 + .6 * a / (b || 2e6)));
   tower = await makeTower(gl, cfg, time); scene.add(tower.group); ui.progress(.9);
   homeReady = loadGlb('assets/home.glb').then((h) => makeHome(h, small)).then(async (h) => { home = h; scene.add(h.group); h.place(tower.floorY(S.floor), S.side); return h; });
+  homeReady.then((h) => setTimeout(() => h.probe(renderer, scene, camera), 600)).catch(() => {});
   const m = location.hash.match(/^#floor-(\d+)-([ab])(?:\/(\w+))?/);
   if (m) { await homeReady; S.floor = clamp(+m[1], 1, cfg.floors); S.side = m[2].toUpperCase(); }
   ui.progress(1); clock.reset?.();
   if (m) {
-    place(); home.group.visible = true; home.probe(renderer, scene);
+    place(); home.group.visible = true; await home.probe(renderer, scene, camera);
     const r = cfg.rooms.find((r) => r.id === m[3]);
     if (r) { S.room = r.id; ui.home(S.floor, S.side); ui.room(r, S.floor, S.side); apply(roomPose(r.id)); arriveRoom(); } else { S.shift = ui.panelWidth() / 2; arriveMap(); }
   } else { S.mode = 'tower'; ui.mode('tower'); if (!calm) { S.orbit.th -= .9; S.orbit.r *= 1.25; S.orbit.ph = 1.2; } }

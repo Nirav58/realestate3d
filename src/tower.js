@@ -43,11 +43,12 @@ const winMat = (time, instanced) => new THREE.ShaderMaterial({
       col *= .45 + .8 * exp(-length(hp - vec3(2., 2.3, 2.4)) * .35);
       float sofa = step(hp.z, 9.) * smoothstep(.02, 0., (p0 + r * ((2.6 - p0.z) * inv.z)).y - .75) * step(abs((p0 + r * ((2.6 - p0.z) * inv.z)).x - 2.), 1.3);
       col = mix(col, vec3(.09, .10, .16), sofa * .85);
-      float cur = smoothstep(.02, .0, min(q.x, 1. - q.x) - (.05 + .22 * h3)); col = mix(col, vec3(.60, .50, .40) * (.8 + .16 * sin(q.x * 70.)), cur * .8);
+      float cur = smoothstep(.02, .0, min(q.x, 1. - q.x) - (.05 + .22 * h3)); col = mix(col, vec3(.60, .50, .40) * (.8 + .16 * sin(q.x * 70.) * (1. - smoothstep(.02, .06, fwidth(u.x)))), cur * .8);
       float lit = step(.34 + back * .3, h); float dimm = mix(.55, 1.15, h2);
       vec3 c = col * warm * lit * dimm * 1.25 + vec3(.010, .018, .05) * (1. - lit);
       vec3 rd = reflect(d, vec3(0., 0., sx)); float fr = .05 + .6 * pow(1. - abs(d.z), 4.);
       c = c * (1. - fr) + skyBase(normalize(vec3(rd.x, abs(rd.y), rd.z))) * fr * 1.3;
+      float fz = smoothstep(.10, .45, fwidth(u.x)); c = mix(c, warm * lit * dimm * .42 + vec3(.014, .022, .055), fz);
       gl_FragColor = vec4(c, 1.);
     }`,
 });
