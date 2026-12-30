@@ -95,12 +95,12 @@ async function enter(id) {
   const s = byId[id]; S.spot = id; S.fade = null; put('a', t, id); put('b', t, id); roomU.k.value = 0; S.p.copy(at(s)); S.roll = S.wf = S.wr = 0; S.yaw = lookYaw(s); S.pitch = lookPitch(s); S.vy = S.vp = 0; S.zoom = calm ? 1 : .9; S.gz = 1; setMode('room'); title(); hash(); warm();
 }
 const warm = () => { const n = byId[S.spot].next; setTimeout(() => n.forEach((i) => pano(i).catch(() => {})), 300); };
-async function walk(id) {
+async function walk(id, keep) {
   if (S.fly || id === S.spot && S.p.distanceTo(at(byId[id])) < .3 || body.classList.contains('waiting')) return; wait(true); let t; try { t = await pano(id); } catch { wait(false); return; } wait(false);
   if (S.fade) { const f = S.fade; put('a', roomU.b.value, f.id); S.fade = null; } const a = byId[S.spot], b = byId[id], k = (s) => (s.of || s.id), pts = [S.p.clone(), ...(k(a) === k(b) ? [] : route(k(a), k(b)).map(([x, d]) => V(x, EYE, -d))), at(b)].filter((p, i, l) => i === 0 || i === l.length - 1 || p.distanceTo(l[0]) > .8 && p.distanceTo(l.at(-1)) > .8);
   const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1])); put('b', t, id); roomU.k.value = 0; S.roll = S.wf = S.wr = 0; S.auto = false; $('#auto').setAttribute('aria-pressed', false); $('#auto').textContent = 'Look around in 360°';
   const turn = (y) => { let d = y - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); return S.yaw + d; }, y0 = S.yaw, p0 = S.pitch, L = len.at(-1); body.classList.add('moving'); S.spot = id; title();
-  S.fly = { t: 0, d: calm ? .01 : clamp(L / 3.2 + .9, 1.5, 4.6), step(e) { const m = e * L; let i = 0; while (i < pts.length - 2 && m > len[i + 1]) i++; const q = clamp((m - len[i]) / (len[i + 1] - len[i] || 1), 0, 1); const p = pts[i].clone().lerp(pts[i + 1], q); roomU.k.value = THREE.MathUtils.smoothstep(e, .22, .78); S.yaw = lerp(y0, turnTo, soft(e)); S.pitch = lerp(p0, lookPitch(b), soft(e)); return p; }, done() { put('a', t, id); roomU.k.value = 0; S.p.copy(at(b)); S.fly = null; S.vy = S.vp = 0; body.classList.remove('moving'); hash(); warm(); } };
+  S.fly = { t: 0, d: calm ? .01 : clamp(L / 3.2 + .9, 1.5, 4.6), step(e) { const m = e * L; let i = 0; while (i < pts.length - 2 && m > len[i + 1]) i++; const q = clamp((m - len[i]) / (len[i + 1] - len[i] || 1), 0, 1); const p = pts[i].clone().lerp(pts[i + 1], q); roomU.k.value = THREE.MathUtils.smoothstep(e, .22, .78); if (keep) { S.yaw += S.vy; S.vy *= .9; } else { S.yaw = lerp(y0, turnTo, soft(e)); S.pitch = lerp(p0, lookPitch(b), soft(e)); } return p; }, done() { put('a', t, id); roomU.k.value = 0; S.p.copy(at(b)); S.fly = null; S.vy = S.vp = 0; body.classList.remove('moving'); hash(); warm(); } };
   const turnTo = turn(lookYaw(b)); S.gz = 1;
 }
 function tower() { if (S.fly) return; swap(() => { S.zoom = 1; setMode('tower'); hash(); }); }
@@ -122,10 +122,10 @@ view.addEventListener('pointermove', (e) => { last = performance.now(); const p 
   if (S.mode === 'tower') { if (moved > 6) setHover(null); S.go = clamp(S.go - dx * 5.4 / Math.max(innerWidth, 700), 0, N - 1); } else if (S.mode === 'room' && !S.fly) { const k = cam.fov * rad / innerHeight * (S.side === 'A' ? -1 : 1); S.vy = dx * k; S.vp = dy * Math.abs(k); S.yaw += S.vy; S.pitch = clamp(S.pitch + S.vp, -1.2, 1.2); if (S.auto) $('#auto').click(); } });
 const upp = (e) => { if (!ptr.delete(e.pointerId)) return; pinch = 0; view.classList.remove('drag'); if (S.mode === 'tower') { if (moved < 6 && e.type === 'pointerup') { const h = hit(e); if (!h) setHover(null); else if (e.pointerType === 'touch' && String(S.hover) !== String(h)) setHover(h, e); else swapPlan(...h); } } }; view.addEventListener('pointerup', upp); view.addEventListener('pointercancel', upp); view.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !ptr.size && S.mode === 'tower' && setHover(null));
 const swapPlan = (f, s) => { S.gz = 1.9; setHover(null); setTimeout(() => { openPlan(f, s); S.gz = 1; }, calm ? 0 : 480); };
-const zoom = (d) => { S.gz = clamp((S.gz ?? S.zoom) * Math.exp(-d * .0009), 1, 2.6); setHover(null); };
+const zoom = (d) => { S.to = undefined; S.gz = clamp((S.gz ?? S.zoom) * Math.exp(-d * .0009), 1, 2.6); setHover(null); };
 const roll = (d) => { if (S.fly) return; S.roll = clamp(S.roll - d * .011, -5, 5); body.classList.add('looked'); };
 addEventListener('wheel', (e) => { if (dlg.open || S.mode === 'plan' || e.target.closest?.('#rail')) return; e.preventDefault(); const d = clamp(e.deltaY * (e.deltaMode ? 33 : 1), -120, 120); last = performance.now(); if (S.mode === 'room') roll(d); else if (S.mode === 'tower') zoom(d); }, { passive: false });
-addEventListener('keydown', (e) => { if (dlg.open || e.target.closest?.('input,select')) return; if (e.key === 'Escape') S.mode === 'room' ? openPlan(S.floor, S.side) : S.mode === 'plan' && tower(); const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) S.mode === 'tower' ? (S.go = clamp(Math.round(S.go) - d, 0, N - 1), last = performance.now()) : S.mode === 'room' && !S.fly && (S.vy += d * .03 * (S.side === 'A' ? -1 : 1)); });
+addEventListener('keydown', (e) => { if (dlg.open || e.target.closest?.('input,select')) return; if (e.key === 'Escape') S.mode === 'room' ? openPlan(S.floor, S.side) : S.mode === 'plan' && tower(); const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) S.mode === 'tower' ? (S.to = undefined, S.go = clamp(Math.round(S.go) - d, 0, N - 1), last = performance.now()) : S.mode === 'room' && !S.fly && (S.vy += d * .03 * (S.side === 'A' ? -1 : 1)); });
 
 const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyD: 'r' }; addEventListener('keydown', (e) => { if (S.mode === 'room' && !dlg.open && KEYS[e.code]) { held.add(KEYS[e.code]); body.classList.add('looked'); e.preventDefault(); } }); addEventListener('keyup', (e) => held.delete(KEYS[e.code])); addEventListener('blur', () => held.clear());
 
@@ -133,10 +133,14 @@ const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', Ke
 let dirty = false; addEventListener('resize', () => (dirty = true));
 function resize() { cam.aspect = innerWidth / innerHeight; gl.setPixelRatio(Math.min(devicePixelRatio, phone ? 2 : 1.6)); gl.setSize(innerWidth, innerHeight, false); setHover(null); }
 const v2 = V(0, 0, 0);
+const LEASH = 1.05;
 /** Scroll, W/S and up/down walk where you look; A/D step sideways. Walls and furniture stop you. */
 function stroll(dt) {
   const f = held.has('f') - held.has('b'), r = held.has('r') - held.has('l'), e = 1 - Math.exp(-8 * dt); S.wf += (f * 1.9 - S.wf) * e; S.wr += (r * 1.5 - S.wr) * e; const g = S.roll * (1 - Math.exp(-5.5 * dt)); S.roll -= g; if (Math.abs(S.roll) < .002) S.roll = 0;
-  const go = g * .42 + S.wf * dt, side = S.wr * dt * (S.side === 'A' ? -1 : 1); if (Math.abs(go) + Math.abs(side) > 1e-5) { const s = Math.sin(S.yaw), c = Math.cos(S.yaw); if (floor.move(S.p, -s * go + c * side, -c * go - s * side) < 1e-5) S.roll *= .5; }
+  const go = g * .42 + S.wf * dt, side = S.wr * dt * (S.side === 'A' ? -1 : 1); if (Math.abs(go) + Math.abs(side) > 1e-5) { const s = Math.sin(S.yaw), c = Math.cos(S.yaw); const x = -s * go + c * side, z = -c * go - s * side, m = at(byId[S.spot]), d0 = S.p.distanceTo(m), rest = clamp(((byId[S.spot].leash || LEASH) - Math.hypot(S.p.x + x - m.x, S.p.z + z - m.z)) / .35, 0, 1);
+    // a photograph stretches when you stray far from where it was taken: slow down there and glide on to the next point ahead
+    const out = Math.hypot(S.p.x + x - m.x, S.p.z + z - m.z) > d0, slow = out ? rest : 1; if (floor.move(S.p, x * slow, z * slow) < 1e-5 && !out) S.roll *= .5;
+    if (out && slow < .35 && !S.fade) { const l = Math.hypot(x, z); let to = null, best_ = .72; for (const id of byId[S.spot].next) { const q = at(byId[id]).sub(S.p), a = (q.x * x + q.z * z) / (l * Math.hypot(q.x, q.z) || 1); if (a > best_) { best_ = a; to = id; } } S.roll = 0; if (to) { walk(to, true); return; } } }
   // closer to another camera point than to this one: its photograph takes over
   if (S.fade) { S.fade.t += dt / S.fade.s; roomU.k.value = THREE.MathUtils.smoothstep(S.fade.t, 0, 1); if (S.fade.t >= 1) { put('a', roomU.b.value, S.fade.id); roomU.k.value = 0; S.fade = null; } return; }
   const d = (id) => at(byId[id]).distanceTo(S.p), here = d(S.spot); let to = null, m = here - .35; for (const id of byId[S.spot].next) if (d(id) < m && best(id) && !(S.p.x > byId[id].upTo)) { m = d(id); to = id; }
@@ -146,7 +150,7 @@ let tick = 0;
 function step(dt) {
   S.zoom = damp(S.zoom, S.gz ?? 1, 4, dt); if ((tick = (tick + 1) % 12) === 0) S.mode === 'tower' ? sharpen() : S.mode === 'room' && polish();
   if (S.mode === 'tower' || S.mode === 'load') {
-    const rest = performance.now() - last; if (S.mode === 'tower' && !ptr.size) { if (!calm && !S.hover && rest > 7000 && S.zoom < 1.05) { S.go += (S.dir ||= 1) * dt * .11; if (S.go >= N - 1 || S.go <= 0) { S.dir *= -1; S.go = clamp(S.go, 0, N - 1); } } else if (rest > 350) S.go = damp(S.go, Math.round(S.go), 1.6, dt); }
+    const rest = performance.now() - last; if (S.mode === 'tower' && !ptr.size) { if (!calm && !S.hover && rest > 7000 && S.zoom < 1.05) { last = performance.now(); S.dir ||= 1; const i = Math.round(S.go) + S.dir; if (i < 0 || i > N - 1) S.dir *= -1; S.to = Math.round(S.go) + S.dir; } else if (S.to !== undefined) { S.go += clamp(S.to - S.go, -dt * .45, dt * .45); if (Math.abs(S.to - S.go) < 1e-4) S.to = undefined; } else if (rest > 350) S.go = damp(S.go, Math.round(S.go), 1.6, dt); } else S.to = undefined;
     const o = S.o; S.o = clamp(damp(S.o, S.go, 7, dt), 0, N - 1); drawOrbit(); if (S.hover && Math.abs(o - S.o) > 1e-4) outline();
   }
   else if (S.mode === 'room') {

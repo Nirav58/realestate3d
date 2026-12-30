@@ -31,7 +31,7 @@ export class City {
         float n = 1.; for (int i = 0; i < 8; i++) { float q = float(i) * .7854; n = min(n, texture2D(z, u + vec2(cos(q), sin(q) * 1.78) * .0016).r); } ok *= step(.99999, n);
       #else
         float d = lin(texture2D(z, u).r);
-        if (w.y < -3.1 && w.y > -3.3) for (int i = 0; i < 8; i++) { float q = float(i) * .7854; d = min(d, lin(texture2D(z, u + vec2(cos(q), sin(q) * .5) * .0045).r) + (sin(q) < 0. ? p.w * .03 : 0.) + 1.); }
+        if (w.y < -3.1 && w.y > -3.3) for (int i = 0; i < 8; i++) { float q = float(i) * .7854; d = min(d, lin(texture2D(z, u + vec2(cos(q), sin(q) * .5) * .0022).r) + (sin(q) < 0. ? p.w * .03 : 0.) + 1.); }
         ok *= 1. - smoothstep(.0, 1., (p.w - d - .5 - p.w * .004) / (.4 + p.w * .003));
       #endif
       return vec3(clamp(u, .001, .999), p.w);
