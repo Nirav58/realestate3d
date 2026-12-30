@@ -29,7 +29,7 @@ function river(t) {
         vec3 s = vec3(0.);
         for (int i = 0; i < 3; i++) {
           float cell = 9. + float(i) * 13.; float id = floor(x / cell); float h = h11(id + float(i) * 91.7);
-          float col = smoothstep(.5, .12, abs(fract(x / cell) - .5)); float wide = smoothstep(.25, .8, fwidth(x) / cell); col = mix(col, .4, wide); h = mix(h, .62, wide);
+          float col = smoothstep(.5, .12, abs(fract(x / cell) - .5)); float wide = smoothstep(.10, .40, (length(p - cameraPosition) + k) * .0014 / cell); col = mix(col, .4, wide); h = mix(h, .62, wide);
           float top = 16. + 90. * h * h;
           vec3 c = mix(vec3(1., .62, .30), vec3(.75, .85, 1.), step(.80, h11(id * 3.1 + 5.)));
           s += c * col * step(.42, h) * smoothstep(top, top * .1, y) * (.5 + h);
