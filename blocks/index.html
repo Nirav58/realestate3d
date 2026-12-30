@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>NC Skyline Blocks</title>
+<meta name="claude:search" content="A playable block world with a riverfront tower. Pick a floor, walk through a two-bedroom home as a small character, jump, break and place blocks, and find eight golden kites. Bright pixel-textured voxel style. Also a block-building game version of a 3D real-estate tour.">
+<meta name="description" content="Walk, jump and build in a block-world version of the NC Skyline riverfront tower.">
+<meta name="theme-color" content="#3fa9d8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='%2334539a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23f5a623' d='M3 3h4v11H3zM9 5h4v9H9z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js"}}</script>
+</head>
+<body data-mode="load">
+<canvas id="view" aria-label="Block world. Pick a floor on the tower, then walk with W A S D."></canvas>
+<header><a id="logo" href="./"><strong data-brand>NC Skyline Blocks</strong></a><div><button type="button" id="time" class="b sky">Evening</button><button type="button" id="sound" class="b sky" aria-pressed="true">Sound on</button></div></header>
+<section class="intro"><h1>Pick a floor and jump in</h1><p>Drag to turn the tower. Inside, you can walk, jump and build.</p><button type="button" id="garden" class="b go">Start in the garden</button></section>
+<div id="tip" hidden></div>
+<div id="pins"></div>
+<aside id="panel" aria-label="Home details">
+  <div class="row"><h2 id="floor"></h2><div class="step"><button type="button" class="b sky" id="up" aria-label="One floor up">▲</button><button type="button" class="b sky" id="down" aria-label="One floor down">▼</button></div></div>
+  <div class="sides" role="group" aria-label="Home"><button type="button" data-side="A">Home A</button><button type="button" data-side="B">Home B</button></div>
+  <p id="facts"></p><p id="price"></p>
+  <button type="button" class="b go" id="walk">Walk around this home</button>
+  <h3>Start in a room</h3><ul id="rooms"></ul>
+  <div class="row two"><button type="button" class="b sky" data-book>Book a site visit</button><button type="button" class="b sky" id="toTower">Back to the tower</button></div>
+  <p class="small">Sample project. Sizes, prices and availability are placeholders.</p>
+</aside>
+<section id="hud">
+  <div class="where"><b id="place"></b><span id="kites"></span></div>
+  <div class="cross" aria-hidden="true"></div>
+  <div id="bar" role="group" aria-label="Blocks to place"></div>
+  <div class="acts"><button type="button" class="b sky" id="toPlan">Plan</button><button type="button" class="b sky" id="cam">First person</button></div>
+  <p id="help"></p>
+  <div class="touch"><div id="stick"><i></i></div><div class="pads"><button type="button" id="tBreak" class="b sky">Break</button><button type="button" id="tPlace" class="b sky">Place</button><button type="button" id="tJump" class="b go">Jump</button></div></div>
+</section>
+<div id="toast" role="status" hidden></div>
+<dialog id="book"><button type="button" class="b sky x" data-close aria-label="Close">✕</button><h2>Book a site visit</h2>
+  <form><label>Your name<input name="name" autocomplete="name" required></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" pattern="[0-9+ \-]{8,16}" title="8 to 16 digits" required></label><label>Home<input name="home" readonly></label><label>Day<input name="day" type="date" required></label><button class="b go">Send request</button></form>
+  <div id="sent" hidden><p></p><button type="button" class="b sky" data-close>Close</button></div></dialog>
+<div id="load"><strong data-brand>NC Skyline Blocks</strong><div class="track"><i id="prog"></i></div><p id="err" hidden></p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
