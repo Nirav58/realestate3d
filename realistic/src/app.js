@@ -22,9 +22,28 @@ const pics = new Pictures(gl);
 // ---------------------------------------------------------------- the tower: photographs projected on a simple model of the city
 const O = cfg.orbit, N = O.views.length, city = new City(gl, O), vUrl = (i, q) => `img/city/${i}${q}.webp`;
 const viewPic = (i) => pics.ready(vUrl(i, BIG)) || pics.ready(vUrl(i, '_s'));
-function orbitCam() { const i = Math.min(Math.floor(S.o), N - 2), hw = Math.tan(O.fov / 2 * rad) * .94, a = cam.aspect / (16 / 9); city.stand(cam, lerp(O.views[i], O.views[i + 1], S.o - i)); if (cam.near !== 20) { cam.near = 20; } cam.fov = 2 * Math.atan((a < 1 ? hw * 9 / 16 : hw / cam.aspect) / S.zoom) / rad; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
-function drawOrbit() { orbitCam(); return city.draw(S.o, cam, viewPic); }
-const loadCity = () => new Promise((ok, no) => new GLTFLoader().load('city.glb', (g) => { city.add(g.scene); ok(); }, undefined, no));
+// between the nine big photographs there is a smaller one every 2 degrees, shown while the tower turns
+const TURN = Array.from({ length: (N - 1) * 16 / O.fine - 1 }, (_, i) => (i + 1) * O.fine).filter((d) => d % 16).map((d) => ({ o: d / 16, deg: O.views[0] + d, url: `img/turn/${String(d).padStart(3, '0')}.webp` })), MAIN = O.views.map((deg, i) => ({ o: i, deg, i }));
+const frames = () => { const l = []; for (const f of MAIN) { const t = viewPic(f.i); if (t) l.push({ ...f, t }); } for (const f of TURN) { const t = pics.ready(f.url); if (t) l.push({ ...f, t }); } return l; };
+let busyTurn = 0; function stream() {
+  const near = light ? .8 : 1.15; for (const f of TURN) if (Math.abs(f.o - S.o) > near + .4 && pics.ready(f.url)) pics.drop(f.url);
+  if (S.mode !== 'tower' || S.dive || !viewPic(Math.round(S.go))) return; const l = TURN.filter((f) => !bad.has(f.url) && !pics.has(f.url) && Math.abs(f.o - S.o) <= near).sort((a, b) => Math.abs(a.o - S.go) - Math.abs(b.o - S.go));
+  while (busyTurn < 4 && l.length) { const f = l.shift(); busyTurn++; pics.get(f.url, { mip: true }).catch((e) => { if (e.message !== 'dropped') { bad.add(f.url); setTimeout(() => bad.delete(f.url), 15000); } }).finally(() => busyTurn--); }
+  if (!l.length && !busyTurn && !light) pics.hold(TURN.map((f) => f.url));
+}
+const smooth = (a, b) => TURN.every((f) => f.o <= Math.min(a, b) || f.o >= Math.max(a, b) || pics.ready(f.url) || bad.has(f.url));
+
+// a click flies towards the chosen floor before the plan opens, and the way back is the same flight reversed
+const glide = (t) => t * t * t * (t * (t * 6 - 15) + 10), q0 = new THREE.Quaternion();
+const floorAt = (f, s) => V(s === 'B' ? 9 : -9, cfg.baseHeight + (f - .5) * cfg.floorHeight, 1);
+function dive(f, s, dir, then) { S.hover && setHover(null); S.to = undefined; S.dive = { t: 0, d: calm ? .01 : dir > 0 ? 1.9 : 1.7, dir, p: floorAt(f, s), z0: dir > 0 ? S.zoom : 1, z1: 4.2, then }; S.gz = S.zoom = 1; body.classList.toggle('flying', dir > 0); }
+function diving(dt) { const d = S.dive; d.t = Math.min(1, d.t + dt / d.d); if (d.then && d.t > .66) { const t = d.then; d.then = null; t(); } if (d.t >= 1 && S.mode !== 'load') { if (d.dir < 0) { S.dive = null; last = performance.now(); } else if (S.mode === 'plan' && (d.over = (d.over || 0) + dt) > .7) { S.dive = null; body.classList.remove('flying'); } } }
+function orbitCam() { const i = Math.min(Math.floor(S.o), N - 2), hw = Math.tan(O.fov / 2 * rad) * .94, a = cam.aspect / (16 / 9); city.stand(cam, lerp(O.views[i], O.views[i + 1], S.o - i)); if (cam.near !== 20) { cam.near = 20; } let z = S.zoom; if (S.dive) { const d = S.dive, e = glide(d.dir > 0 ? d.t : 1 - d.t); z = Math.exp(lerp(Math.log(d.z0), Math.log(d.z1), e)); q0.copy(cam.quaternion); cam.lookAt(d.p); cam.quaternion.copy(q0.slerp(cam.quaternion, glide(Math.min(1, (d.dir > 0 ? d.t : 1 - d.t) * 1.25)))); } cam.fov = 2 * Math.atan((a < 1 ? hw * 9 / 16 : hw / cam.aspect) / z) / rad; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); }
+function drawOrbit() { orbitCam(); return city.draw(S.o, cam, frames()); }
+async function loadCity() {
+  let data; if (self.DecompressionStream) try { const r = await fetch('city.glb.gz'); if (r.ok) data = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch {}
+  data ||= await (await fetch('city.glb')).arrayBuffer(); city.add((await new GLTFLoader().parseAsync(data, '')).scene);
+}
 async function loadViews() {
   await Promise.all([loadCity(), pics.get('img/city/sky.webp').then((t) => (city.u.clear.value = t)), pics.get(vUrl(O.start, '_s'), { mip: true }).then(() => ($('#bar').style.transform = 'scaleX(.7)'))]);
   (async () => { for (const d of [1, 2, 3, 4, 5, 6, 7, 8]) await Promise.all([O.start - d, O.start + d].filter((i) => i >= 0 && i < N).map((i) => pics.get(vUrl(i, '_s'), { mip: true }).catch(() => {}))); })();
@@ -87,12 +106,15 @@ function home(f, side) {
 }
 function title() { const s = byId[S.spot], id = s.of || s.id; $('#roomName').textContent = s.name; document.querySelectorAll('#rail button').forEach((n) => { const on = n.dataset.id === id; n.setAttribute('aria-current', on); if (on && mob()) n.scrollIntoView({ inline: 'center', block: 'nearest' }); }); }
 function hash() { const h = S.mode === 'room' ? `#floor-${S.floor}-${S.side.toLowerCase()}-${S.spot}` : S.mode === 'plan' ? `#floor-${S.floor}-${S.side.toLowerCase()}` : ''; try { history.replaceState(null, '', location.pathname + location.search + h); } catch {} }
+const wait_ = (ms) => new Promise((ok) => setTimeout(ok, calm ? 0 : ms));
+const aimPlan = (id) => { const s = byId[id], p = pins[main.findIndex((m) => m.id === (s.of || s.id))]; if (p) $('.board').style.transformOrigin = `${S.side === 'A' ? 100 - p[1] : p[1]}% ${p[2]}%`; };
 const swap = async (fn) => { body.classList.add('swap'); await new Promise((r) => setTimeout(r, calm ? 0 : 430)); await fn(); body.classList.remove('swap'); };
 
-async function openPlan(f, side) { home(f, side); wait(true); const im = $('#planImg'); if (!im.src) im.src = 'img/plan.webp'; try { await im.decode(); } catch {} wait(false); setMode('plan'); S.zoom = 1; S.auto = false; hash(); shapeReady(); for (const s of main) pano(s.id).catch(() => {}); }
+async function openPlan(f, side) { home(f, side); wait(true); const im = $('#planImg'); if (!im.src) im.src = 'img/plan.webp'; try { await im.decode(); } catch {} wait(false); if (S.mode === 'room') { aimPlan(S.spot); const b = $('.board'); b.style.transition = 'none'; body.classList.add('into'); void b.offsetWidth; b.style.transition = ''; } else $('.board').style.transformOrigin = '50% 50%'; setMode('plan'); body.classList.remove('into'); S.zoom = S.gz = 1; S.auto = false; hash(); shapeReady(); for (const s of main) pano(s.id).catch(() => {}); }
 async function enter(id) {
-  if (S.fly || body.classList.contains('waiting')) return; wait(true); let t; try { [t] = await Promise.all([pano(id), shapeReady()]); } catch { wait(false); return; } wait(false);
-  const s = byId[id]; S.spot = id; S.fade = null; put('a', t, id); put('b', t, id); roomU.k.value = 0; S.p.copy(at(s)); S.roll = S.wf = S.wr = 0; S.yaw = lookYaw(s); S.pitch = lookPitch(s); S.vy = S.vp = 0; S.zoom = calm ? 1 : .9; S.gz = 1; setMode('room'); title(); hash(); warm();
+  if (S.fly || body.classList.contains('waiting') || body.classList.contains('into')) return; wait(true); let t; try { [t] = await Promise.all([pano(id), shapeReady()]); } catch { wait(false); return; } wait(false);
+  if (S.mode === 'plan' && !S.boot) { S.dive = null; body.classList.remove('flying'); aimPlan(id); body.classList.add('into'); await wait_(520); setTimeout(() => body.classList.remove('into'), 900); }
+  const s = byId[id]; S.spot = id; S.fade = null; put('a', t, id); put('b', t, id); roomU.k.value = 0; S.p.copy(at(s)); S.roll = S.wf = S.wr = 0; S.yaw = lookYaw(s); S.pitch = lookPitch(s); S.vy = S.vp = 0; S.zoom = calm ? 1 : .78; S.gz = 1; setMode('room'); title(); hash(); warm();
 }
 const warm = () => { const n = byId[S.spot].next; setTimeout(() => n.forEach((i) => pano(i).catch(() => {})), 300); };
 async function walk(id, keep) {
@@ -100,10 +122,10 @@ async function walk(id, keep) {
   if (S.fade) { const f = S.fade; put('a', roomU.b.value, f.id); S.fade = null; } const a = byId[S.spot], b = byId[id], k = (s) => (s.of || s.id), pts = [S.p.clone(), ...(k(a) === k(b) ? [] : route(k(a), k(b)).map(([x, d]) => V(x, EYE, -d))), at(b)].filter((p, i, l) => i === 0 || i === l.length - 1 || p.distanceTo(l[0]) > .8 && p.distanceTo(l.at(-1)) > .8);
   const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + pts[i].distanceTo(pts[i - 1])); put('b', t, id); roomU.k.value = 0; S.roll = S.wf = S.wr = 0; S.auto = false; $('#auto').setAttribute('aria-pressed', false); $('#auto').textContent = 'Look around in 360°';
   const turn = (y) => { let d = y - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); return S.yaw + d; }, y0 = S.yaw, p0 = S.pitch, L = len.at(-1); body.classList.add('moving'); S.spot = id; title();
-  S.fly = { t: 0, d: calm ? .01 : clamp(L / 3.2 + .9, 1.5, 4.6), step(e) { const m = e * L; let i = 0; while (i < pts.length - 2 && m > len[i + 1]) i++; const q = clamp((m - len[i]) / (len[i + 1] - len[i] || 1), 0, 1); const p = pts[i].clone().lerp(pts[i + 1], q); roomU.k.value = THREE.MathUtils.smoothstep(e, .22, .78); if (keep) { S.yaw += S.vy; S.vy *= .9; } else { S.yaw = lerp(y0, turnTo, soft(e)); S.pitch = lerp(p0, lookPitch(b), soft(e)); } return p; }, done() { put('a', t, id); roomU.k.value = 0; S.p.copy(at(b)); S.fly = null; S.vy = S.vp = 0; body.classList.remove('moving'); hash(); warm(); } };
+  S.fly = { t: 0, d: calm ? .01 : clamp(L / 2.7 + 1.2, 1.9, 5.4), step(e) { const m = e * L; let i = 0; while (i < pts.length - 2 && m > len[i + 1]) i++; const q = clamp((m - len[i]) / (len[i + 1] - len[i] || 1), 0, 1); const p = pts[i].clone().lerp(pts[i + 1], q); roomU.k.value = THREE.MathUtils.smoothstep(e, .22, .78); if (keep) { S.yaw += S.vy; S.vy *= .9; } else { S.yaw = lerp(y0, turnTo, soft(e)); S.pitch = lerp(p0, lookPitch(b), soft(e)); } return p; }, done() { put('a', t, id); roomU.k.value = 0; S.p.copy(at(b)); S.fly = null; S.vy = S.vp = 0; body.classList.remove('moving'); hash(); warm(); } };
   const turnTo = turn(lookYaw(b)); S.gz = 1;
 }
-function tower() { if (S.fly) return; swap(() => { S.zoom = 1; setMode('tower'); hash(); }); }
+function tower() { if (S.fly || S.dive || body.classList.contains('into')) return; const go = () => { setMode('tower'); dive(S.floor, S.side, -1); hash(); }; S.mode === 'plan' ? go() : swap(go); }
 $('#up').onclick = () => home(S.floor + 1, S.side); $('#down').onclick = () => home(S.floor - 1, S.side); document.querySelectorAll('[data-side]').forEach((n) => (n.onclick = () => home(S.floor, n.dataset.side))); $('#toTower').onclick = tower; $('#toPlan').onclick = () => !S.fly && openPlan(S.floor, S.side); $('#logo').onclick = (e) => { e.preventDefault(); if (S.mode !== 'tower') tower(); };
 $('#auto').onclick = () => { S.auto = !S.auto; $('#auto').setAttribute('aria-pressed', S.auto); $('#auto').textContent = S.auto ? 'Stop turning' : 'Look around in 360°'; };
 const dlg = $('#book'), form = $('#book form'); document.querySelectorAll('[data-book]').forEach((n) => (n.onclick = () => { form.hidden = false; $('#sent').hidden = true; form.home.value = S.mode === 'tower' ? 'Not decided yet' : `Floor ${S.floor}, Home ${S.side}`; const d = new Date(Date.now() + 864e5); form.day.min = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); dlg.showModal(); })); dlg.onclick = (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); };
@@ -117,15 +139,15 @@ function outline() { if (!S.hover) return; orbitCam(); const [f, s] = S.hover, y
 
 const view = $('#view'), ptr = new Map(); let moved = 0, pinch = 0, last = 0;
 view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; view.classList.add('drag'); });
-view.addEventListener('pointermove', (e) => { last = performance.now(); const p = ptr.get(e.pointerId); if (!p) { if (S.mode === 'tower' && e.pointerType === 'mouse') setHover(hit(e), e); return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+view.addEventListener('pointermove', (e) => { last = performance.now(); const p = ptr.get(e.pointerId); if (!p) { if (S.mode === 'tower' && !S.dive && e.pointerType === 'mouse') setHover(hit(e), e); return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) S.mode === 'room' ? roll((pinch - d) * 1.4) : zoom((pinch - d) * 3); pinch = d; return; }
-  if (S.mode === 'tower') { if (moved > 6) setHover(null); S.go = clamp(S.go - dx * 5.4 / Math.max(innerWidth, 700), 0, N - 1); } else if (S.mode === 'room' && !S.fly) { const k = cam.fov * rad / innerHeight * (S.side === 'A' ? -1 : 1); S.vy = dx * k; S.vp = dy * Math.abs(k); S.yaw += S.vy; S.pitch = clamp(S.pitch + S.vp, -1.2, 1.2); if (S.auto) $('#auto').click(); } });
-const upp = (e) => { if (!ptr.delete(e.pointerId)) return; pinch = 0; view.classList.remove('drag'); if (S.mode === 'tower') { if (moved < 6 && e.type === 'pointerup') { const h = hit(e); if (!h) setHover(null); else if (e.pointerType === 'touch' && String(S.hover) !== String(h)) setHover(h, e); else swapPlan(...h); } } }; view.addEventListener('pointerup', upp); view.addEventListener('pointercancel', upp); view.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !ptr.size && S.mode === 'tower' && setHover(null));
-const swapPlan = (f, s) => { S.gz = 1.9; setHover(null); setTimeout(() => { openPlan(f, s); S.gz = 1; }, calm ? 0 : 480); };
-const zoom = (d) => { S.to = undefined; S.gz = clamp((S.gz ?? S.zoom) * Math.exp(-d * .0009), 1, 2.6); setHover(null); };
+  if (S.dive) return; if (S.mode === 'tower') { if (moved > 6) setHover(null); S.go = clamp(S.go - dx * 5.4 / Math.max(innerWidth, 700), 0, N - 1); } else if (S.mode === 'room' && !S.fly) { const k = cam.fov * rad / innerHeight * (S.side === 'A' ? -1 : 1); S.vy = dx * k; S.vp = dy * Math.abs(k); S.yaw += S.vy; S.pitch = clamp(S.pitch + S.vp, -1.2, 1.2); if (S.auto) $('#auto').click(); } });
+const upp = (e) => { if (!ptr.delete(e.pointerId)) return; pinch = 0; view.classList.remove('drag'); if (S.mode === 'tower') { if (moved < 6 && e.type === 'pointerup' && !S.dive) { const h = hit(e); if (!h) setHover(null); else if (e.pointerType === 'touch' && String(S.hover) !== String(h)) setHover(h, e); else swapPlan(...h); } } }; view.addEventListener('pointerup', upp); view.addEventListener('pointercancel', upp); view.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && !ptr.size && S.mode === 'tower' && setHover(null));
+const swapPlan = (f, s) => { const im = $('#planImg'); if (!im.src) im.src = 'img/plan.webp'; dive(f, s, 1, () => openPlan(f, s)); };
+const zoom = (d) => { if (S.dive) return; S.to = undefined; S.gz = clamp((S.gz ?? S.zoom) * Math.exp(-d * .0009), 1, 2.6); setHover(null); };
 const roll = (d) => { if (S.fly) return; S.roll = clamp(S.roll - d * .011, -5, 5); body.classList.add('looked'); };
 addEventListener('wheel', (e) => { if (dlg.open || S.mode === 'plan' || e.target.closest?.('#rail')) return; e.preventDefault(); const d = clamp(e.deltaY * (e.deltaMode ? 33 : 1), -120, 120); last = performance.now(); if (S.mode === 'room') roll(d); else if (S.mode === 'tower') zoom(d); }, { passive: false });
-addEventListener('keydown', (e) => { if (dlg.open || e.target.closest?.('input,select')) return; if (e.key === 'Escape') S.mode === 'room' ? openPlan(S.floor, S.side) : S.mode === 'plan' && tower(); const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) S.mode === 'tower' ? (S.to = undefined, S.go = clamp(Math.round(S.go) - d, 0, N - 1), last = performance.now()) : S.mode === 'room' && !S.fly && (S.vy += d * .03 * (S.side === 'A' ? -1 : 1)); });
+addEventListener('keydown', (e) => { if (dlg.open || e.target.closest?.('input,select')) return; if (S.dive) return; if (e.key === 'Escape') S.mode === 'room' ? openPlan(S.floor, S.side) : S.mode === 'plan' && tower(); const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) S.mode === 'tower' ? (S.to = undefined, S.go = clamp(Math.round(S.go) - d, 0, N - 1), last = performance.now()) : S.mode === 'room' && !S.fly && (S.vy += d * .03 * (S.side === 'A' ? -1 : 1)); });
 
 const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyD: 'r' }; addEventListener('keydown', (e) => { if (S.mode === 'room' && !dlg.open && KEYS[e.code]) { held.add(KEYS[e.code]); body.classList.add('looked'); e.preventDefault(); } }); addEventListener('keyup', (e) => held.delete(KEYS[e.code])); addEventListener('blur', () => held.clear());
 
@@ -148,9 +170,10 @@ function stroll(dt) {
 }
 let tick = 0;
 function step(dt) {
-  S.zoom = damp(S.zoom, S.gz ?? 1, 4, dt); if ((tick = (tick + 1) % 12) === 0) S.mode === 'tower' ? sharpen() : S.mode === 'room' && polish();
-  if (S.mode === 'tower' || S.mode === 'load') {
-    const rest = performance.now() - last; if (S.mode === 'tower' && !ptr.size) { if (!calm && !S.hover && rest > 7000 && S.zoom < 1.05) { last = performance.now(); S.dir ||= 1; const i = Math.round(S.go) + S.dir; if (i < 0 || i > N - 1) S.dir *= -1; S.to = Math.round(S.go) + S.dir; } else if (S.to !== undefined) { S.go += clamp(S.to - S.go, -dt * .45, dt * .45); if (Math.abs(S.to - S.go) < 1e-4) S.to = undefined; } else if (rest > 350) S.go = damp(S.go, Math.round(S.go), 1.6, dt); } else S.to = undefined;
+  S.zoom = damp(S.zoom, S.gz ?? 1, S.mode === 'room' ? 2.2 : 3.2, dt); if ((tick = (tick + 1) % 12) === 0) S.mode === 'tower' ? (sharpen(), stream()) : S.mode === 'room' && polish();
+  if (S.mode === 'tower' || S.mode === 'load' || S.dive) {
+    if (S.dive) diving(dt);
+    const rest = performance.now() - last; if (S.mode === 'tower' && !ptr.size && !S.dive) { if (!calm && !S.hover && rest > 7000 && S.zoom < 1.05) { last = performance.now(); S.dir ||= 1; const i = Math.round(S.go) + S.dir; if (i < 0 || i > N - 1) S.dir *= -1; const to = Math.round(S.go) + S.dir; if (smooth(S.go, to)) S.to = to; } else if (S.to !== undefined) { S.go += clamp(S.to - S.go, -dt * .45, dt * .45); if (Math.abs(S.to - S.go) < 1e-4) S.to = undefined; } else if (rest > 350) S.go = damp(S.go, Math.round(S.go), 1.6, dt); } else S.to = undefined;
     const o = S.o; S.o = clamp(damp(S.o, S.go, 7, dt), 0, N - 1); drawOrbit(); if (S.hover && Math.abs(o - S.o) > 1e-4) outline();
   }
   else if (S.mode === 'room') {
@@ -165,6 +188,6 @@ let t0 = 0; function loop(t) { requestAnimationFrame(loop); const d = Math.min((
 (async () => {
   resize(); const m = location.hash.match(/^#floor-(\d+)-([ab])(?:-(\w+))?/);
   await loadViews(); $('#bar').style.transform = 'scaleX(1)'; setMode('tower');
-  if (m) { await openPlan(+m[1], m[2].toUpperCase()); if (byId[m[3]]) await enter(m[3]); }
-  body.classList.add('ready'); requestAnimationFrame(loop); window.tour = { S, step, walk, enter, openPlan, tower, cam, pics, city, floor, held };
+  S.boot = true; if (m) { await openPlan(+m[1], m[2].toUpperCase()); if (byId[m[3]]) await enter(m[3]); }
+  S.boot = false; body.classList.add('ready'); setTimeout(() => { const im = $('#planImg'); if (!im.src) im.src = 'img/plan.webp'; }, 4000); requestAnimationFrame(loop); window.tour = { S, step, walk, enter, openPlan, tower, cam, pics, city, floor, held, dive, frames, TURN };
 })().catch((e) => { console.error(e); fail('The pictures could not load. Check the connection and reload the page.'); });

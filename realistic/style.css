@@ -85,7 +85,7 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 8; background: va
 /* realistic version */
 #view { transition: opacity .45s; } .swap #view { opacity: 0; }
 #mark { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } #mark polygon { fill: #e2ad6255; stroke: #ffd89a; stroke-width: 2; stroke-linejoin: round; }
-#plan { position: fixed; inset: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) 380px; background: #d8d3c6; opacity: 0; visibility: hidden; transition: opacity .5s, visibility 0s .5s; } [data-mode=plan] #plan { opacity: 1; visibility: visible; transition-delay: 0s; }
+#plan { position: fixed; inset: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) 380px; background: #d8d3c6; opacity: 0; visibility: hidden; transition: opacity .65s, visibility 0s .65s; } [data-mode=plan] #plan { opacity: 1; visibility: visible; transition-delay: 0s; }
 .board { position: relative; align-self: center; justify-self: center; aspect-ratio: 2400 / 1728; width: min(100%, calc((100vh - 96px) * 1.389)); margin-top: 60px; } #planImg { width: 100%; height: 100%; display: block; } .flip #planImg { transform: scaleX(-1); }
 #plan #panel { position: static; width: auto; opacity: 1; visibility: inherit; transform: none; } #plan #pins { position: absolute; opacity: 1; visibility: inherit; } #plan .pin { transform: translate(-50%, -50%); }
 [data-mode=plan] #logo strong { color: #12312f; } [data-mode=plan] #logo span { color: #45605c; } [data-mode=plan] .shade { opacity: 0; } header { z-index: 6; } .fine { font-size: 13px; color: #b9cbc5; margin-top: 16px; }
@@ -96,3 +96,6 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 8; background: va
 
 .hint { color: #e9f1f5; font-size: 15px; margin: -4px 0 14px; text-shadow: 0 1px 8px #0009; transition: opacity .6s; } .looked .hint { opacity: 0; }
 @media (pointer: coarse) { .hint { display: none; } }
+
+.board { transition: scale 1.05s cubic-bezier(.45, .05, .2, 1); } [data-mode=tower] .board { scale: .9; } .into .board { scale: 2.6; } .into #pins { opacity: 0; } #plan { overflow: clip; }
+.flying .intro { opacity: 0 !important; }

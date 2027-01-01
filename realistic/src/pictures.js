@@ -5,18 +5,21 @@ import * as THREE from 'three';
 const nextFrame = () => new Promise((r) => (document.hidden ? setTimeout(r, 30) : requestAnimationFrame(r)));
 let line = Promise.resolve();
 export class Pictures {
-  constructor(gl) { this.gl = gl; this.c = gl.getContext(); this.all = new Map(); }
+  constructor(gl) { this.gl = gl; this.c = gl.getContext(); this.all = new Map(); this.blobs = new Map(); }
   /** Resolves to a texture; asking twice gives the same one. mip: smooth when shown smaller than it is. */
   get(url, { mip = false } = {}) {
     let e = this.all.get(url); if (e) return e.p;
     e = { t: null }; this.all.set(url, e); e.p = this.make(url, mip, e).then((t) => { if (e.dead) { this.free(t); throw new Error('dropped'); } return (e.t = t); }); e.p.catch(() => { if (this.all.get(url) === e) this.all.delete(url); }); return e.p;
   }
   ready(url) { return this.all.get(url)?.t || null; }
+  has(url) { return this.all.has(url); }
+  /** Keeps the compressed files at hand, fetched one by one while nothing else is going on. */
+  async hold(urls) { if (this.holding) return; this.holding = true; for (const u of urls) if (!this.blobs.has(u)) try { const r = await fetch(u, { priority: 'low' }); if (r.ok) this.blobs.set(u, await r.blob()); } catch { break; } }
   drop(url) { const e = this.all.get(url); if (!e) return; this.all.delete(url); e.dead = true; if (e.t) this.free(e.t); }
   free(t) { this.c.deleteTexture(t.raw); this.gl.properties.remove(t); }
   async make(url, mip, e) {
-    const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`);
-    const im = await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    let file = this.blobs.get(url); if (!file) { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${url}`); file = await r.blob(); }
+    const im = await createImageBitmap(file, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const job = line.then(() => this.upload(im, mip, e)); line = job.catch(() => {}); return job;
   }
   async upload(im, mip, e) {

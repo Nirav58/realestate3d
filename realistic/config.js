@@ -16,6 +16,6 @@ export default {
   ],
   baseHeight: 13.6,
   // where the tower was photographed from: degrees around it, then metres. Must match tools/shoot.py
-  orbit: { views: [-64, -48, -32, -16, 0, 16, 32, 48, 64], radius: 318, eye: 40, aim: 47, fov: 57, start: 6 },
+  orbit: { views: [-64, -48, -32, -16, 0, 16, 32, 48, 64], radius: 318, eye: 40, aim: 47, fov: 57, start: 6, fine: 2 },
   plan: { eye: [8.5, -10.6, 21.5], aim: [8.5, 3.35, 0], fov: 40, ratio: .72 },
 };

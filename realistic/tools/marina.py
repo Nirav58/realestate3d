@@ -90,6 +90,8 @@ def curtain_tower(k, w, d, floors, glass, white, fin=3.0, fh=3.7, crown=8, fins=
         for a in np.linspace(-y, y, ny + 1): f += [(-x - .75, a - .22, 0, -x, a + .22, H + crown * .5), (x, a - .22, 0, x + .75, a + .22, H + crown * .5)]
         boxes(k, f, white)
     hollow(k, -x - .2, -y - .2, x + .2, y + .2, H, H + 1.4, .3, white); boxes(k, [(-x * .55, -y * .55, H, x * .55, y * .55, H + crown)], glass); hollow(k, -x * .6, -y * .6, x * .6, y * .6, H + crown - 1, H + crown + .6, .4, white); boxes(k, [(-.18, -.18, H + crown, .18, .18, H + crown * 2.6)], "steel")
+    # thin things on the roof, only for the stand-in: mast and fin tips against the sky
+    k.extra = [(-.25, -.25, H + crown, .25, .25, H + crown * 2.6)] + ([(b[0], b[1], H + 1, b[3], b[4], b[5]) for b in f] if fins else [])
     return [(-x, -y, 0, x, y, H + 1), (-x * .6, -y * .6, H, x * .6, y * .6, H + crown)]
 
 
@@ -175,15 +177,22 @@ def solid(b):
     STAND.append((np.array([(b[i], b[j], b[l]) for l in (2, 5) for i, j in ((0, 1), (3, 1), (3, 4), (0, 4))], float), [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]))
 
 
+EXTRA = {}
+
+
 def proto(name, fn, *a, **kw):
-    k = Kit(); k.room = "m"; k.atlas = name; box = fn(k, *a, **kw); o = k.build(name, material); me = o.data; bpy.data.objects.remove(o); return me, np.array(box, float).reshape(-1, 6)
+    k = Kit(); k.room = "m"; k.atlas = name; box = fn(k, *a, **kw); EXTRA[name] = getattr(k, "extra", []); o = k.build(name, material); me = o.data; me["proto"] = name; bpy.data.objects.remove(o); return me, np.array(box, float).reshape(-1, 6)
 
 
 def place(p, x, y, z=0, rz=0., s=1., sz=None, stand=True):
     me, box = p; o = bpy.data.objects.new(me.name, me); o.location = (x, y, z); o.rotation_euler = (0, 0, rz); o.scale = (s, s, sz or s); sc.collection.objects.link(o)
     if stand:
         R = rotz(rz)
-        for b in box: V = np.array([(b[i], b[j], b[l]) for l in (2, 5) for i, j in ((0, 1), (3, 1), (3, 4), (0, 4))]) * (s, s, sz or s) @ R.T + (x, y, z); STAND.append((V, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]))
+        name = me.get("proto", "tree"); round_ = [b for i, b in enumerate(box) if name == "tree" or name.startswith("pm") and i == 0]
+        for b in round_:
+            # leaves: a rounded lump instead of a box
+            c, h = (b[:3] + b[3:]) / 2, (b[3:] - b[:3]) / 2 * 1.06; V = np.array([c + h * (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)) for e in np.linspace(-PI / 2, PI / 2, 5) for a in np.arange(8) * PI / 4]) * (s, s, sz or s) @ R.T + (x, y, z); STAND.append((V, [(j * 8 + i, j * 8 + (i + 1) % 8, j * 8 + 8 + (i + 1) % 8, j * 8 + 8 + i) for j in range(4) for i in range(8)]))
+        for b in [*(b for b in box if not any(b is q for q in round_)), *EXTRA.get(name, [])]: V = np.array([(b[i], b[j], b[l]) for l in (2, 5) for i, j in ((0, 1), (3, 1), (3, 4), (0, 4))]) * (s, s, sz or s) @ R.T + (x, y, z); STAND.append((V, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]))
 
 
 def quad(name, pts, mat, stand=True):

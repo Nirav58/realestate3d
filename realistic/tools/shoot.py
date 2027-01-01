@@ -1,5 +1,5 @@
 """Entry point, see photo.py for the commands."""
-import os, sys
+import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from photo import *
 
@@ -43,9 +43,16 @@ def view_pose(i):
     a = math.radians(VIEWS[i]); return (RADIUS * math.sin(a), -RADIUS * math.cos(a) + 4, EYE), (0, 4, AIM)
 
 
-if MODE == "tower":
+if MODE in ("tower", "turn"):
     import marina
     w, spp = int(ARGS[0]), int(ARGS[1]); marina.our_tower(); marina.city(); marina.day_sky(); render_setup(spp); sc.view_settings.view_transform = "Khronos PBR Neutral"; sc.view_settings.look = "None"; sc.view_settings.exposure = float(os.environ.get("EXPO", "-.6")); sc.cycles.max_bounces = 6; sc.cycles.transparent_max_bounces = 16
+    if MODE == "turn":
+        # smaller pictures every 2 degrees, shown only while the tower is turning; named by degrees from the first view
+        t0 = time.time()
+        for d in map(int, ARGS[2:] or [d for s in (2, 1) for d in range(s * 2 if s == 2 else 2, 128, 4) if d % 16]):
+            if os.path.exists(f"{OUT}/turn{d:03d}.png"): continue
+            a = math.radians(d - 64); shoot(f"{OUT}/turn{d:03d}.png", (RADIUS * math.sin(a), -RADIUS * math.cos(a) + 4, EYE), (0, 4, AIM), FOV, w=w, h=w * 9 // 16, raw_too=True); os.remove(f"{OUT}/turn{d:03d}.exr"); print("turn", d, round(time.time() - t0), flush=True)
+        sys.exit()
     for i in map(int, ARGS[2:] or range(9)):
         if not os.path.exists(f"{OUT}/view{i}.png"): p, t = view_pose(i); shoot(f"{OUT}/view{i}.png", p, t, FOV, w=w, h=w * 9 // 16, raw_too=True)
 

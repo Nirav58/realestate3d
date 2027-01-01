@@ -24,3 +24,8 @@ for i in range(9):
     im = Image.open(f).convert("RGB")
     for q, w, k in (("", 3840, 82), ("_m", 2560, 80), ("_s", 1280, 72)): (im if w == im.width else im.resize((w, w * 9 // 16), Image.LANCZOS)).save(f"{D}/city/{i}{q}.webp", quality=k, method=5)
 if os.path.exists(f"{O}/sky.png"): Image.open(f"{O}/sky.png").convert("RGB").save(f"{D}/city/sky.webp", quality=90, method=6)
+T = os.path.join(os.path.dirname(O.rstrip("/")), "turn")
+if os.path.isdir(T):
+    os.makedirs(f"{D}/turn", exist_ok=True)
+    for f in sorted(os.listdir(T)):
+        if f.startswith("turn") and f.endswith(".png"): Image.open(f"{T}/{f}").convert("RGB").save(f"{D}/turn/{f[4:7]}.webp", quality=76, method=5)
